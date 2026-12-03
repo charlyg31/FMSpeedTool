@@ -774,6 +774,16 @@ def _art_windows(img):
     return [tuple(s[:4]) for s in st[1:] if 195 <= s[2] <= 235 and 195 <= s[3] <= 235]
 
 
+def hand_back(img):
+    """Vue rapprochee du choix de la case : la carte qu'on pose reste dans la rangee de la
+    main, de dos si elle est posee face cachee (meme taille que sur l'ecran d'orientation).
+    VOD DuckStation du 03/12 : 0,83 a 0,87 face cachee, 0,24 a 0,36 face visible, pendant
+    toute la vue (~1 s), alors que la fin de l'ecran d'orientation ne dure que 0,1 s."""
+    tpl = _orient_refs()[2]
+    gray = cv2.cvtColor(img[280:470], cv2.COLOR_BGR2GRAY)
+    return float(cv2.matchTemplate(gray, tpl, cv2.TM_CCOEFF_NORMED).max())
+
+
 def board_zoom(img):
     """Vue rapprochee du terrain apres une pose validee : le haut de l'ecran
     (noir pendant le choix de la carte) est rempli par le terrain.
@@ -793,6 +803,9 @@ def reveal_card(img):
                      interpolation=cv2.INTER_AREA).astype(np.float32)
     stats = cv2.cvtColor(img[y + 210:y + 264, x + 110:x + 226], cv2.COLOR_BGR2GRAY).astype(np.float32)
     return x, y, art, stats
+
+
+COUNTING_MIN = 8.0     # ecart de la case ATK/DFD (recalee) au-dela duquel les chiffres defilent
 
 
 def card_compare(ref, cur):
@@ -817,7 +830,9 @@ def card_compare(ref, cur):
     inner = ref[3][3:-3, 3:-3]
     r = cv2.matchTemplate(cur[3], inner, cv2.TM_SQDIFF)
     d = float(np.sqrt(r.min() / inner.size))
-    return "counting" if d >= 5.0 else "same"
+    # 5 a 6,3 sur des fusions (carte qui finit de se poser : Flower Wolf, Twin-headed Thunder
+    # Dragon), 13,2 a 14,6 sur 15 equipements d'une VOD DuckStation : seuil 8.
+    return "counting" if d >= COUNTING_MIN else "same"
 
 
 def reveal_art(img):
@@ -923,7 +938,10 @@ _HUD_LABELS = None
 
 def hud_panels(img):
     """Panneaux COM (bleu) et YOU (rouge) visibles, sans regarder l'encadre FIELD."""
-    return _panel_strength(img, COM_PANEL, 0) > 90 and _panel_strength(img, YOU_PANEL, 2) > 80
+    # Panneau YOU eteint (tour du COM) : 80 a 82 sur ePSXe, 78 a 80 sur DuckStation passe par
+    # un stream (djrexx76400, 02/12) : a 80, le HUD disparaissait pendant tout le tour du COM
+    # (tours non comptes, duels coupes en morceaux).
+    return _panel_strength(img, COM_PANEL, 0) > 90 and _panel_strength(img, YOU_PANEL, 2) > 70
 
 
 def hud_labels(img, pad=5):
