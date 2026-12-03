@@ -33,6 +33,9 @@ STARS_WAIT = 15.0        # victoire : delai pour lire les etoiles sur RESULTS OF
 REVEAL_WATCH = 0.6      # duree d'observation de la grande carte (ATK qui defile = equipement)
 ORIENT_END_WINDOW = 0.2  # pose face cachee : dos de carte vu juste avant de valider
 FACE_UP_BACK = 0.45      # score du dos de carte sous lequel la carte est face visible (0,25-0,31)
+HAND_BACK = 0.6          # dos de carte dans la main pendant le choix de la case : face cachee (0,83-0,87 / 0,24-0,36)
+HAND_FACE_UP = 0.45      # sous ce score, la carte de la main est face visible
+LOW_RATE = 0.1           # images plus espacees : capture lente, flash d'equipement manquable
 PLACE_CONFIRM = 1.2      # la camera zoome sur le terrain dans ce delai si la pose est validee
 DECK_FRAMING_WAIT = 1.0  # ecran du deck pas encore cale : lecture retenue au plus aussi longtemps
 PORTRAIT_VALID = 600.0  # portrait de campagne vu au plus tot aussi longtemps avant le duel (deck refait entre)
@@ -123,11 +126,16 @@ class Tracker:
         self.facedown_until = 0.0         # pose face cachee a confirmer (zoom sur le terrain)
         self.facedown_zoom = False        # vue rapprochee (choix de la case) en cours
         self.facedown_confirm_at = None   # fin de la vue rapprochee : compte si pas d'annulation
+        self.facedown_sure = False        # dos vu a la fin de l'ecran d'orientation
+        self.facedown_hand = None         # meilleur score du dos de carte dans la main pendant la vue rapprochee
+        self.facedown_hand_done = False   # premiere vue rapprochee finie : score fige
         self.reveal_until = 0.0           # flash vu : on attend la grande carte
         self.equip_until = 0.0
         self.last_flash = -1e9
         self.flash_start = -1e9
         self.reveal_watch = None          # (debut, carte) : fusion ou equipement a confirmer
+        self.reveal_equip_only = False    # carte apparue sans flash vu : equipement ou rien
+        self.fe_prev = -1e9               # image precedente vue par _fusion_equip
         self.last_reveal = -1e9           # derniere fusion/equipement compte
         self.battle = None
         self.manual = {k: 0 for k in fmlogic.RANK_TABLE}
@@ -459,7 +467,7 @@ class Tracker:
                 self.stats["turns"] += 1
         if active:
             self.active = active
-        self.prev_values = values
+        prev, self.prev_values = self.prev_values, values
         self.prev_solid = solid
         for k, v in values.items():
             if v is None:
@@ -468,6 +476,11 @@ class Tracker:
             # Un paquet ne fait que diminuer, de 5 cartes au plus a la fois :
             # sinon c'est un chiffre des dizaines manque ("2" au lieu de "28").
             if k.endswith("deck") and old is not None and not (old - 5 <= v <= old):
+                continue
+            # LP : meme valeur sur deux images de suite. Une lecture isolee (image de passage
+            # au combat) restait affichee tout le combat, sans HUD pour la corriger : rang qui
+            # clignotait A-POW / B-POW (LP lus 8000 au lieu de 6000, video du 02/12).
+            if k.endswith("lp") and prev.get(k) != v:
                 continue
             self.hud[k] = v
         if self.hud["you_deck"] is not None:
@@ -572,20 +585,27 @@ class Tracker:
             cur = vision.reveal_card(img)
             verdict = vision.card_compare(ref, cur)
             if verdict == "counting":
-                self._count_reveal("equip")
+                # ATK/DFD qui defile sous les yeux : equipement certain, le son ne le contredit
+                # pas (VOD avec la voix du streamer par-dessus : Megamorph entendu "fusion",
+                # Heishin 2nd, VOD DuckStation du 03/12).
+                self._count_reveal("equip", source="counting")
             elif now - t0 > REVEAL_WATCH:
-                self._count_reveal("fusion")
+                self._watch_timeout()
             elif verdict == "turning":
                 # La carte finissait de pivoter quand elle a ete prise comme reference (Megamorph
                 # juste apres une fusion, video d'Aifo0s du 24/11) : nouvelle reference.
                 self.reveal_watch = (t0, cur)
             elif verdict == "other":
-                self._count_reveal("fusion")
+                self._watch_timeout()
         # Le flash d'une fusion/d'un equipement peut blanchir l'encadre FIELD (HUD
         # juge absent) : les panneaux COM/YOU suffisent alors, s'ils sont visibles.
         if not (hud or vision.hud_panels(img)) or self.active != "you":
             return
-        if self._edge("magic_card", hud and vision.magic_card_shown(img), now):
+        # Magie revelee par une fusion (Dark Hole + Umi = Eternal Draught, Isis, VOD DuckStation
+        # du 03/12) : la grande carte verte suit le flash blanc de la fusion, alors qu'une magie
+        # activee s'affiche avant son flash. Le front est suivi meme quand il ne compte pas.
+        after_fusion = bool(self.reveal_watch) or now <= self.reveal_until
+        if self._edge("magic_card", hud and vision.magic_card_shown(img), now) and not after_fusion:
             self.stats["magic"] += 1
             self.on_event("stat", _("Magie pure +1"))
         flash = vision.white_flash(img) > 3000
@@ -606,19 +626,41 @@ class Tracker:
         if self._edge("flash", flash, now) and now > self.equip_until:
             self.reveal_until = now + 2.5
         pending_equip = now <= self.equip_until
+        slow, self.fe_prev = now - self.fe_prev > LOW_RATE, now
         if not pending_equip and now > self.reveal_until:
+            # Capture lente (images espacees de plus de 0,1 s) : le flash blanc d'un equipement
+            # ne depasse le seuil que 0,17 s et son halo 0,23 s (Megamorph, Mage Soldier, VOD
+            # DuckStation du 03/12), ils passent entre deux images. Une grande carte qui apparait
+            # alors sans flash vu est observee : equipement si son ATK defile, rien sinon.
+            # A cadence normale, la carte est tenue pour deja la : une saccade isolee ne
+            # declenche rien.
+            up = self._edge("reveal_card", not slow or vision.reveal_card(img) is not None, now)
+            if slow and up and not self.reveal_watch:
+                self.reveal_watch = (now, vision.reveal_card(img))
+                self.reveal_equip_only = True
             return
-        if vision.reveal_card(img) is None:   # grande carte a la hauteur d une revelation (pas un combat)
+        card = vision.reveal_card(img)    # grande carte a la hauteur d une revelation (pas un combat)
+        if card is None:
             return
         self.equip_until = self.reveal_until = 0.0
         if pending_equip:
             self._count_reveal("equip", source="glow")
         else:
             # Flash blanc : fusion, sauf si l'ATK de la carte se met a defiler.
-            self.reveal_watch = (now, vision.reveal_card(img))
+            self.reveal_watch = (now, card)
+            self.reveal_equip_only = False
+
+    def _watch_timeout(self):
+        """Grande carte observee sans ATK qui defile : fusion apres un flash, rien sinon."""
+        if self.reveal_equip_only:
+            self.reveal_watch = None
+            self.reveal_equip_only = False
+            return
+        self._count_reveal("fusion")
 
     def _count_reveal(self, kind, source="flash"):
         self.reveal_watch = None
+        self.reveal_equip_only = False
         # Le son ecoute les CHAIN_GAP s d'avant : une action comptee juste avant (fusion en
         # chaine, equipement puis fusion) y met son propre bruitage, et un decalage de 0,3 s
         # suffit alors a faire entendre un equipement (video d'Aifo0s du 22/11) : l'image
@@ -730,9 +772,15 @@ class Tracker:
                 self.orient_face_up_at = now
         elif self.orient_seen:
             self.orient_seen = False
-            if (self.orient_back_at is not None and self.orient_face_up_at is None
-                    and self.orient_last_at - self.orient_back_at <= ORIENT_END_WINDOW):
-                self.facedown_until = now + PLACE_CONFIRM
+            self.facedown_sure = (self.orient_back_at is not None and self.orient_face_up_at is None
+                                  and self.orient_last_at - self.orient_back_at <= ORIENT_END_WINDOW)
+            # Toute orientation validee est suivie : la fin de l'ecran d'orientation ne dure
+            # que 0,1 s et peut tomber entre deux images (capture lente), alors que la carte
+            # posee reste dans la main pendant tout le choix de la case (~1 s), de dos si elle
+            # est posee face cachee : c'est elle qui decide.
+            self.facedown_until = now + PLACE_CONFIRM
+            self.facedown_hand = None
+            self.facedown_hand_done = False
         # Orientation validee : la camera zoome sur le terrain pour choisir la case
         # (des l'image de sortie, a 4 img/s).
         if self.facedown_until:
@@ -741,6 +789,7 @@ class Tracker:
             elif vision.board_zoom(img):
                 self.facedown_until = 0.0
                 self.facedown_zoom = True
+                self.facedown_hand = vision.hand_back(img)
         # Case choisie : la vue rapprochee se termine sur le terrain. Annulee (rond) :
         # l'ecran d'orientation revient juste apres, la carte n'est pas posee.
         if self.facedown_zoom:
@@ -749,10 +798,27 @@ class Tracker:
                 self.facedown_confirm_at = None
             elif vision.board_zoom(img):
                 self.facedown_confirm_at = None
+                if not self.facedown_hand_done:
+                    self.facedown_hand = max(self.facedown_hand or 0.0, vision.hand_back(img))
             elif self.facedown_confirm_at is None:
+                # La main n'est lue que pendant la premiere vue rapprochee : l'animation d'une
+                # magie activee puis une attaque peuvent faire revenir une vue proche du terrain,
+                # sans la main (video du 02/12, 5871 s).
+                self.facedown_hand_done = True
                 self.facedown_confirm_at = now + PLACE_CANCEL
             elif now >= self.facedown_confirm_at:
                 self.facedown_zoom = False
                 self.facedown_confirm_at = None
-                self.stats["facedown"] += 1
-                self.on_event("stat", _("Pose face cachee +1"))
+                hand = self.facedown_hand
+                # Dos net dans la main : face cachee ; face nette : face visible (la fin de
+                # l'ecran d'orientation a pu tomber en plein demi-tour : High Mage Martis, VOD
+                # du 03/12). Entre les deux : ce qu'a vu l'ecran d'orientation.
+                if hand is not None and hand >= HAND_BACK:
+                    down = True
+                elif hand is not None and hand < HAND_FACE_UP:
+                    down = False
+                else:
+                    down = self.facedown_sure
+                if down:
+                    self.stats["facedown"] += 1
+                    self.on_event("stat", _("Pose face cachee +1"))
