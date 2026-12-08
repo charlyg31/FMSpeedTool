@@ -36,6 +36,7 @@ FACE_UP_BACK = 0.45      # score du dos de carte sous lequel la carte est face v
 HAND_BACK = 0.6          # dos de carte dans la main pendant le choix de la case : face cachee (0,83-0,87 / 0,24-0,36)
 HAND_FACE_UP = 0.45      # sous ce score, la carte de la main est face visible
 LOW_RATE = 0.1           # images plus espacees : capture lente, flash d'equipement manquable
+DEF_WIN_WAIT = 4.0       # victoire en defense : les LP du COM baissent dans ce delai apres le combat
 PLACE_CONFIRM = 1.2      # la camera zoome sur le terrain dans ce delai si la pose est validee
 DECK_FRAMING_WAIT = 1.0  # ecran du deck pas encore cale : lecture retenue au plus aussi longtemps
 PORTRAIT_VALID = 600.0  # portrait de campagne vu au plus tot aussi longtemps avant le duel (deck refait entre)
@@ -138,6 +139,7 @@ class Tracker:
         self.fe_prev = -1e9               # image precedente vue par _fusion_equip
         self.last_reveal = -1e9           # derniere fusion/equipement compte
         self.battle = None
+        self.def_win_pending = None       # (LP du COM avant le combat, limite) : victoire en defense a confirmer
         self.manual = {k: 0 for k in fmlogic.RANK_TABLE}
 
     def rank_stats(self):
@@ -483,6 +485,8 @@ class Tracker:
             if k.endswith("lp") and prev.get(k) != v:
                 continue
             self.hud[k] = v
+        if self.def_win_pending:
+            self._check_def_win(now)
         if self.hud["you_deck"] is not None:
             self.stats["cards"] = 40 - self.hud["you_deck"]
         if self.hud["you_lp"] is not None:
@@ -521,8 +525,11 @@ class Tracker:
             result = "loss"
         if self.battle:
             self._resolve_battle()
+        if self.def_win_pending:
+            self._check_def_win(now)
+            self.def_win_pending = None
         if self.reveal_watch:
-            self._count_reveal("fusion")
+            self._watch_timeout()
         self._resolve_sounds(now, flush=True)
         s = self.rank_stats()
         total = fmlogic.score(s)
@@ -709,7 +716,8 @@ class Tracker:
         if self.battle is None:
             if len(sides) == 2:
                 self.battle = {"turn": self.active, "hist": [], "trap": False,
-                               "right_def": vision.card_in_defense(img, "right")}
+                               "right_def": vision.card_in_defense(img, "right"),
+                               "com_lp": self.hud["com_lp"]}
             return
         if not self.battle["trap"] and vision.trap_card_right(img):
             # Carte de droite = piege : aucun monstre n'est detruit dans ce combat.
@@ -745,8 +753,26 @@ class Tracker:
             self.stats["eff_atk"] += 1
             self.on_event("stat", _("Attaque efficace +1"))
         elif b["turn"] == "com" and b["right_def"] and not right_destroyed:
-            self.stats["def_win"] += 1
-            self.on_event("stat", _("Victoire en defense +1"))
+            # Defense plus forte que l'attaque : le COM perd la difference. A egalite (ATK = DEF),
+            # aucun monstre detruit non plus, mais personne ne perd de LP : ce n'est pas une
+            # victoire en defense. Confirmee quand les LP du COM baissent apres le combat.
+            if b["com_lp"] is None:
+                self._count_def_win()
+            else:
+                self.def_win_pending = (b["com_lp"], self.last_now + DEF_WIN_WAIT)
+
+    def _count_def_win(self):
+        self.def_win_pending = None
+        self.stats["def_win"] += 1
+        self.on_event("stat", _("Victoire en defense +1"))
+
+    def _check_def_win(self, now):
+        lp0, limit = self.def_win_pending
+        lp = self.hud["com_lp"]
+        if lp is not None and lp < lp0:
+            self._count_def_win()
+        elif now > limit:
+            self.def_win_pending = None
 
     def _orientation(self, img, matches, now):
         """Pose d'une carte : ecran avec les fleches jaunes. Le dos de carte
