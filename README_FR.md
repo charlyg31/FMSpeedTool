@@ -3,9 +3,12 @@
 Outil de speedrun pour Yu-Gi-Oh! Forbidden Memories (US, 15 Card Mod) sur ePSXe.
 **Tout passe par l'analyse de l'image de la fenêtre ePSXe, sans lire la RAM.** Tout est affiché sur une seule page.
 
+<img src="docs/images/main_fr.png" alt="Fenêtre principale pendant un duel">
+
 ## Lancer
 
-- `FMSpeedTool.exe` et `FMSpeedTool.asl` (page Releases de GitHub), ou bien `python fm_speedtool\app.py`.
+- Télécharge le zip de la dernière version (page Releases de GitHub), décompresse-le dans un dossier
+  (par exemple `C:\FMSpeedTool`) et lance `FMSpeedTool.exe`. Ou bien `python fm_speedtool\app.py`.
 - **Jeu : ePSXe, DuckStation ou PS2** (en haut à droite). L'émulateur est reconnu à son programme
   (pas au titre de sa fenêtre) ; avec DuckStation, seule l'image du jeu est lue (sans menus ni barres).
 - La fenêtre du jeu doit rester **visible et non recouverte**. Si elle est recouverte, le statut l'indique et rien n'est lu ;
@@ -18,14 +21,18 @@ Outil de speedrun pour Yu-Gi-Oh! Forbidden Memories (US, 15 Card Mod) sur ePSXe.
   l'écran titre (NEW GAME / LOAD...), ou le menu du jeu (CAMPAIGN / BUILD DECK...), le logiciel
   repère le logo, le copyright et les hiéroglyphes et corrige l'image tout seul (« Cadrage trouvé »
   dans le journal) ; l'écran du deck sert aussi de repère (mots ORDER et DECK, bas de la liste). Le
-  réglage est gardé et surveillé : s'il change, le cadrage suit. Tant qu'il n'est pas fait, la ligne
+  réglage est gardé et surveillé : s'il change, le cadrage suit. Pendant les duels, il se recale
+  aussi sur l'encadré FIELD et les étiquettes COM / YOU. Tant qu'il n'est pas fait, la ligne
   d'état affiche « cadrage : écran titre ou deck ». « Recaler » le cherche à nouveau.
-- **LiveSplit, avec le script (recommandé)** : copie `FMSpeedTool.asl` (fourni avec le .exe) dans le
-  dossier de LiveSplit, puis clic droit > Edit Layout… > (+) > Control > **Scriptable Auto Splitter** >
-  Script Path : `FMSpeedTool.asl`. Coche Start / Split / Reset et, dans les réglages du script, les
-  splits voulus (victoires, 1re défaite, fin de farm…). Choisis « Script FMSpeedTool.asl » dans le
-  panneau Options. Le script ne lit pas la mémoire du jeu : il lit seulement ce que publie FMSpeedTool.exe,
-  qui doit tourner pendant la run. Retire l'ancien autosplitter du layout pour ne pas splitter deux fois.
+- **Fenêtre Cadrage** (bouton « Cadrage... ») : montre l'image analysée avec les zones lues. En
+  duel, les cadres verts doivent tomber pile sur les chiffres des LP et les jaunes sur FIELD et
+  COM / YOU. Sinon, corrige avec les flèches (gauche / droite, haut / bas, largeur, hauteur) et
+  coche « Garder mon réglage » pour que le logiciel n'y touche plus.
+
+  <img src="docs/images/framing_fr.png" alt="Fenêtre Cadrage" width="330">
+
+- **LiveSplit avec le script `FMSpeedTool.asl` (recommandé)** : voir la partie
+  [LiveSplit : installer le script](#livesplit--installer-le-script-fmspeedtoolasl) juste en dessous.
 - **LiveSplit en TCP (secours)** : clic droit > Control > Start TCP Server, choisis « TCP » dans le
   panneau Options, puis « Connecter LiveSplit ».
 - **LiveSplit One** (web sur one.livesplit.org ou version de bureau ; marche aussi sous Linux et Mac) :
@@ -36,13 +43,73 @@ Outil de speedrun pour Yu-Gi-Oh! Forbidden Memories (US, 15 Card Mod) sur ePSXe.
   sur cet appareil » : clique sur Autoriser (dans Chrome, clique ensuite une seconde fois sur Se
   connecter). Ferme les paramètres de LiveSplit One pendant la run : il refuse les commandes tant
   qu'ils sont ouverts.
+- **Mode race** (panneau Options) : le logiciel n'envoie plus ni reset ni départ à LiveSplit ; tu
+  lances et remets le timer à zéro toi-même. Les splits restent automatiques.
+
+## LiveSplit : installer le script FMSpeedTool.asl
+
+Le script est le lien le plus fiable avec LiveSplit (Windows). Il ne lit pas la mémoire du jeu :
+il lit seulement ce que FM Speed Tool publie (départ, splits, reset). FM Speed Tool doit donc
+tourner pendant la run.
+
+**Installation (une seule fois)**
+
+1. Décompresse le zip de FM Speed Tool : `FMSpeedTool.asl` est à côté de `FMSpeedTool.exe`. Tu peux le
+   laisser là. **Ne renomme pas `FMSpeedTool.exe`** : le script reconnaît le logiciel à ce nom
+   (un `FMSpeedTool (1).exe`, créé par un deuxième téléchargement, n'est pas vu).
+2. Dans LiveSplit, prépare tes splits (clic droit > Edit Splits…) : un segment par split automatique,
+   c'est-à-dire un par victoire de campagne, plus un pour la 1re défaite contre Heishin si tu gardes ce split.
+3. Clic droit sur LiveSplit > **Edit Layout…** > bouton **+** > **Control** > **Scriptable Auto Splitter**.
+
+   <img src="docs/images/asl_1_add.png" alt="Edit Layout > + > Control > Scriptable Auto Splitter" width="520">
+
+4. Toujours dans l'éditeur de layout, sélectionne la ligne « Scriptable Auto Splitter » et clique sur
+   **Layout Settings** (ou double-clique dessus). Dans l'onglet **Scriptable Auto Splitter**, clique sur
+   **Browse…** à côté de *Script Path* et choisis `FMSpeedTool.asl`.
+5. Coche **Start**, **Split** et **Reset**. En dessous (*Advanced*), choisis les splits :
+   - *Split on win (campaign)* : à chaque victoire de campagne (coché) ;
+   - *Split on first loss (Heishin 1)* : à la défaite obligatoire contre Heishin (coché) ;
+   - *Split at end of farm (back to menu)* : en quittant le Free Duel (décoché).
+
+   <img src="docs/images/asl_settings.png" alt="Layout Settings > Scriptable Auto Splitter" width="460">
+
+6. **OK**, puis clic droit > **Save Layout** : sans cela, le script n'est plus là au prochain lancement
+   de LiveSplit.
+
+   <img src="docs/images/asl_save.png" alt="Save Layout" width="170">
+
+7. Dans FM Speed Tool, panneau **Options** > LiveSplit : **Script FMSpeedTool.asl** (choix par défaut).
+8. Si tu avais activé un autre autosplitter pour Forbidden Memories (bouton *Activate* dans Edit Splits,
+   ou un autre Scriptable Auto Splitter dans le layout), désactive-le ou retire-le : sinon chaque
+   split compte deux fois.
+
+**Vérifier que ça marche** : lance LiveSplit et FM Speed Tool (dans n'importe quel ordre), puis
+appuie sur NEW GAME dans le jeu : le timer démarre. La ligne d'état de FM Speed Tool affiche
+« LiveSplit : script .asl ».
+
+**Si rien ne se passe**
+- Le timer ne démarre pas : vérifie que `FMSpeedTool.exe` n'a pas été renommé, que Start est coché
+  dans le script et que « Script FMSpeedTool.asl » est choisi dans les Options de FM Speed Tool.
+  Le mode race empêche aussi le départ automatique.
+- Le timer se remet à zéro pendant une race : coche **Mode race** dans FM Speed Tool (ou décoche
+  Reset dans le script).
+- Chaque victoire splitte deux fois : un autre autosplitter est encore actif (étape 8).
+- Aucun split en Free Duel : c'est normal, seuls les duels de campagne splittent (sauf option
+  All Duelists ou « Split fin de farm »).
+- Pour voir ce que fait le script : l'outil gratuit DebugView (Microsoft) affiche ses messages
+  « [FMSpeedTool] connected to FMSpeedTool.exe » ou « waiting for FMSpeedTool.exe ».
+
+Pas de Windows, ou pas de script possible ? Utilise **LiveSplit One** (voir plus haut).
 
 ## Jouer sur PS2 (carte d'acquisition)
 
-En haut à droite, choisis **Jeu : PS2** (le logiciel redémarre), puis dans **Fenêtre** la fenêtre
-qui affiche le jeu : par exemple un projecteur OBS de la source de la carte d'acquisition
-(clic droit sur la source > Projecteur fenêtré). Cette fenêtre doit rester visible et ne montrer
-que le jeu, sans incrustation par-dessus.
+En haut à droite, choisis **Jeu : PS2** : une liste des fenêtres ouvertes s'affiche, avec un aperçu
+de celle sélectionnée. Choisis la fenêtre qui affiche le jeu, par exemple un projecteur OBS de la
+source de la carte d'acquisition (clic droit sur la source > Projecteur fenêtré), puis « Utiliser
+cette fenêtre » (le logiciel redémarre). Le bouton « Choisir... » permet d'en changer plus tard.
+Cette fenêtre doit rester visible et ne montrer que le jeu, sans incrustation par-dessus.
+
+<img src="docs/images/ps2_window_fr.png" alt="Choix de la fenêtre PS2" width="560">
 - **Cadrage automatique** : sur le menu de l'écran titre (NEW GAME / LOAD...) ou au premier duel,
   le logiciel cale tout seul le cadrage complet (largeur et hauteur) propre à ta carte
   d'acquisition, comme pour ePSXe (« Cadrage trouvé » dans le journal). Il est gardé ensuite ; « Recaler » le cherche à nouveau (après un changement de réglage).
@@ -52,6 +119,10 @@ que le jeu, sans incrustation par-dessus.
   dès le premier duel, 60 img/s en direct, rang exact sur 18/27 duels (les autres à une lettre près).
 
 ## Automatique
+
+Fenêtre des routes (bouton « ... » à côté de la route) :
+
+<img src="docs/images/routes_fr.png" alt="Routes" width="600">
 
 | Fonction | Signal à l'image |
 |---|---|
@@ -63,7 +134,7 @@ que le jeu, sans incrustation par-dessus.
 | LOAD d'une save | SAVE COMPLETE! retient combien de splits sont faits, le deck lu et le total d'étoiles ; LOAD COMPLETE! (après une mort par exemple) ramène la run à cette save, deck et étoiles compris. Option 1 (par défaut) : annuler dans LiveSplit les splits faits depuis la save. Option 2 : ne pas compter les splits des duels rejoués |
 | Adversaire | Les 39 adversaires : nom écrit sur l'écran Free Duel (lu lettre par lettre), ou portrait du dialogue juste avant un duel de campagne. Vérifié sur deux runs All Duelists (YouTube et Twitch, deux joueurs) : chaque duel a le bon adversaire |
 | All Duelists | Option « All Duelists (DMK + Heishin en Free Duel) » (désactivée par défaut) : la 1re victoire en Free Duel contre Duel Master K et la 1re contre Heishin (Heishin 1, perdu en campagne) splittent comme des victoires de campagne au lieu de compter comme du farm |
-| Objectif A-TEC | Choisi tout seul contre Pegasus |
+| Objectif de rang | Donné par la route choisie (à côté de l'objectif) : Any% (A-TEC contre Pegasus), All Duelists (A-TEC contre chaque adversaire en Free Duel) ou tes propres routes. Le bouton « ... » règle le rang visé contre chaque adversaire, en campagne et en Free Duel |
 
 ### Notes du duel en direct
 
@@ -119,6 +190,8 @@ analyse 58 à 60 images/s sur cet écran), même résultat qu'une lecture lente.
 identique à la liste de yugiohfm.com.
 
 ## Final 6
+
+<img src="docs/images/final6_fr.png" alt="Fenêtre Final 6" width="620">
 
 Les cartes utiles se remplissent depuis le deck lu (case « Deck lu automatiquement »), ou à la main : le % de victoire contre chaque adversaire et pour l'ensemble
 du Final 6 se recalcule tout seul. Le calcul utilise les formules du tableur
@@ -178,7 +251,8 @@ Les fichiers de langue livrés sont dans `fm_speedtool/lang`.
 
 Le panneau Options regroupe le timer, les splits, le choix au LOAD d'une save (annuler ou ne
 pas compter les duels rejoués), la liaison LiveSplit (script ou TCP), le son du jeu, la langue et les mots de passe utiles.
-Tes réglages vont dans `%APPDATA%\FMSpeedTool`.
+Tes réglages vont dans `%APPDATA%\FMSpeedTool`. Si le logiciel plante, le fichier `crash.log` de ce
+dossier dit pourquoi : envoie-le avec ton retour.
 
 ## Code source
 

@@ -745,17 +745,20 @@ class App:
         top.pack(fill="x")
         self.rank_big = tk.StringVar()
         ttk.Label(top, textvariable=self.rank_big, font=("Segoe UI", 18, "bold")).pack(side="left")
-        self.target = tk.StringVar(value="A-TEC")
-        ttk.Combobox(top, textvariable=self.target, width=7, state="readonly",
-                     values=[b[2] for b in fmlogic.BANDS]).pack(side="right")
-        ttk.Label(top, text=_("Objectif")).pack(side="right", padx=4)
-        ttk.Button(top, text="...", width=3, command=self._open_routes).pack(side="right", padx=(2, 8))
+        # Route et objectif sur leur propre ligne : a cote du rang, le libelle "Route" etait coupe.
+        row = ttk.Frame(box)
+        row.pack(fill="x", pady=(2, 0))
+        ttk.Label(row, text=_("Route")).pack(side="left")
         self.route_var = tk.StringVar(value=self.cfg["route"])
-        self.route_box = ttk.Combobox(top, textvariable=self.route_var, width=13, state="readonly",
+        self.route_box = ttk.Combobox(row, textvariable=self.route_var, width=16, state="readonly",
                                       values=list(self.cfg["routes"]))
-        self.route_box.pack(side="right")
+        self.route_box.pack(side="left", padx=4)
         self.route_box.bind("<<ComboboxSelected>>", lambda _e: self._select_route(self.route_var.get()))
-        ttk.Label(top, text=_("Route")).pack(side="right", padx=4)
+        ttk.Button(row, text="...", width=3, command=self._open_routes).pack(side="left")
+        self.target = tk.StringVar(value="A-TEC")
+        ttk.Combobox(row, textvariable=self.target, width=7, state="readonly",
+                     values=[b[2] for b in fmlogic.BANDS]).pack(side="right")
+        ttk.Label(row, text=_("Objectif")).pack(side="right", padx=4)
         self.duel_info = tk.StringVar()
         ttk.Label(box, textvariable=self.duel_info, foreground="#555").pack(anchor="w")
 
