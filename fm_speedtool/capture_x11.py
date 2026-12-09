@@ -177,6 +177,40 @@ def list_windows():
     return out
 
 
+def list_windows_info():
+    """[(id, titre, programme, largeur, hauteur)] des fenetres visibles, les plus grandes
+    d'abord (choix de la fenetre PS2) ; sans FM Speed Tool lui-meme."""
+    if _display() is None:
+        return []
+    own, out = os.getpid(), []
+    for wid in _client_list():
+        try:
+            if not _viewable(wid) or _pid(wid) == own:
+                continue
+            title = window_title(wid)
+            g = _win(wid).get_geometry()
+        except xerror.XError:
+            continue
+        if title and not title.startswith("FM Speed Tool") and g.width >= 160 and g.height >= 120:
+            out.append((wid, title, process_exe(wid), g.width, g.height))
+    out.sort(key=lambda f: -f[3] * f[4])
+    return out
+
+
+def preview(wid):
+    """Image actuelle de la fenetre (zone de l'ecran : elle doit etre visible), ou None."""
+    if mss is None or _display() is None:
+        return None
+    try:
+        x, y, w, h = client_rect_on_screen(wid)
+        if w <= 0 or h <= 0:
+            return None
+        with mss.mss() as sct:
+            return np.asarray(sct.grab({"left": x, "top": y, "width": w, "height": h}))[:, :, :3].copy()
+    except Exception:                     # fenetre fermee, hors ecran...
+        return None
+
+
 def find_window_titled(title):
     exact, partial = [], []
     for wid in _client_list():

@@ -82,7 +82,9 @@ class GameArea:
         if self.size != (w, h):
             self._reset(w, h)
         s = self.STEP
-        lit = frame[::s, ::s].max(axis=2) > self.BLACK
+        # Canal le plus clair de chaque pixel, par OpenCV (2 a 3 fois plus rapide que numpy).
+        b, g, r = cv2.split(np.ascontiguousarray(frame[::s, ::s]))
+        lit = cv2.max(cv2.max(b, g), r) > self.BLACK
         for c in self.cands:
             bx, by, bw, bh = c["box"]
             # Zone en image reduite : debut arrondi en dessous, fin au-dessus (la derniere
@@ -178,6 +180,15 @@ class Framing:
     ECC_MIN = 0.6           # alignement fin : correlation minimale (verifie ensuite par les reperes)
     ECC_SURE = 0.93         # reperes tres nets apres alignement : une seule mesure suffit
     SHEAR_MAX = 0.005       # image ni tournee ni penchee
+    # Calage pendant les duels : l'encadre FIELD (haut gauche) et les etiquettes COM / YOU
+    # (haut droite) ne bougent jamais et restent a l'ecran presque tout le duel. Ils donnent
+    # la position et la largeur (470 px d'ecart), la hauteur reste celle du dernier calage
+    # complet. Sans cela, un cadrage faux (fenetre de l'emulateur changee depuis le dernier
+    # ecran titre ou deck) restait faux jusqu'au prochain : plus de LP ni de fusions lus.
+    DUEL_REFS = (("duel_ref_field.png", (22, 38)), ("duel_ref_labels.png", (492, 40)))
+    DUEL_OFF = 40           # recherche a +-40 px
+    DUEL_MIN = 0.6          # correlation minimale de chaque repere (0 faux sur 100 images de 3 sources)
+    DUEL_VOTES = 3          # mesures concordantes avant de changer un reglage
 
     def __init__(self, ref_path, dy=0.0, sy=1.0, locked=False, dx=0.0, sx=1.0, full=False,
                  vertical=True):
@@ -204,6 +215,14 @@ class Framing:
             mask = cv2.imread(os.path.join(folder, name.replace(".png", "_mask.png")), cv2.IMREAD_GRAYSCALE)
             if ref is not None and mask is not None and ref.shape == mask.shape == (H, W):
                 self.full_refs[screen] = (ref.astype(np.float32), mask)
+        self.duel_refs = []
+        for name, pos in self.DUEL_REFS:
+            ref = cv2.imread(os.path.join(folder, name), cv2.IMREAD_GRAYSCALE)
+            if ref is not None:
+                self.duel_refs.append((pos, ref.astype(np.float32)))
+        self.duel_votes = []
+        self.manual = False               # reglage fait a la main et garde : pas de recalage
+        self.source = None                # dernier ecran qui a donne le reglage (affichage)
         self.dx, self.dy, self.sx, self.sy = float(dx), float(dy), float(sx), float(sy)
         self.full = bool(full) and bool(locked) and bool(self.screens)
         self.locked = bool(locked) and bool(self.refs or self.full)
@@ -232,7 +251,8 @@ class Framing:
     def reset(self):
         self.dx, self.dy, self.sx, self.sy = 0.0, 0.0, 1.0, 1.0
         self.locked = self.full = False
-        self.votes, self.full_votes, self.score = [], [], 0.0
+        self.votes, self.full_votes, self.duel_votes, self.score = [], [], [], 0.0
+        self.source = None
 
     def values(self):
         """Pour la configuration : [dy, sy, dx, sx, complet]."""
@@ -429,6 +449,68 @@ class Framing:
         score = float(np.mean([f[0] for f, _, _ in found]))
         return score, round(float(dx), 2), round(float(dy), 2), round(float(sx), 5), round(float(sy), 5)
 
+    # --- pendant les duels (encadre FIELD, etiquettes COM / YOU) ----------------------
+
+    def measure_duel(self, img):
+        """(score, dx, dy, sx, sy) qui remettent FIELD et COM / YOU a leur place, la hauteur
+        (sy) gardee ; None si l'un des deux n'est pas net (gros plan d'une carte, menu...)."""
+        if len(self.duel_refs) < 2:
+            return None
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        # Recherche large d'apres le reglage actuel, puis fine (+-4 px) avec les reperes mis
+        # a l'echelle trouvee (une image etiree de 3 % les deforme de 2 px).
+        m = self._duel_pass(gray, self.dx, self.dy, self.sx, self.DUEL_OFF)
+        if m is not None:
+            m = self._duel_pass(gray, m[1], m[2], m[3], 4)
+        return m
+
+    def _duel_pass(self, gray, dx0, dy0, sx0, off):
+        found = []
+        for (x, y), ref in self.duel_refs:
+            # Place attendue dans l'image non corrigee, d'apres le reglage (dx0, dy0, sx0).
+            h, w = ref.shape
+            rx, ry = (x - dx0) / sx0, (y - dy0) / self.sy
+            r = cv2.resize(ref, (max(8, int(round(w / sx0))), max(8, int(round(h / self.sy)))),
+                           interpolation=cv2.INTER_AREA) if (sx0, self.sy) != (1.0, 1.0) else ref
+            ix, iy = int(round(rx)), int(round(ry))
+            m, fx, fy = self._find(gray, ix, iy, r, off)
+            if m < self.DUEL_MIN:
+                return None
+            found.append((m, fx, fy, x, y))
+        (m1, fx1, fy1, x1, y1), (m2, fx2, fy2, x2, y2) = found
+        if fx2 - fx1 < 300:
+            return None
+        sx = (x2 - x1) / (fx2 - fx1)
+        dx = x1 - sx * fx1
+        sy = self.sy
+        dy1, dy2 = y1 - sy * fy1, y2 - sy * fy2
+        lo, hi = self.SCALE_LIMIT
+        if abs(dy1 - dy2) > 1.5 or not lo <= sx <= hi:
+            return None                   # les deux reperes ne disent pas la meme chose
+        return min(m1, m2), round(float(dx), 1), round(float((dy1 + dy2) / 2), 1), round(float(sx), 4), sy
+
+    def _calibrate_duel(self, img):
+        """Ecran de duel : True si le reglage change (mesures concordantes et ecart net)."""
+        m = self.measure_duel(img)
+        if m is None:
+            return None
+        key = (m[1], m[2], m[3] * W)
+        close = [k for k in self.duel_votes if max(abs(a - b) for a, b in zip(k, key)) <= 1.0]
+        self.duel_votes = (close + [key])[-self.DUEL_VOTES:]
+        if len(self.duel_votes) < self.DUEL_VOTES:
+            return False
+        # Moyenne des mesures concordantes (chacune au pixel pres : la video les brouille).
+        dx, dy, sxw = (float(np.mean(v)) for v in zip(*self.duel_votes))
+        m = (m[0], round(dx, 1), round(dy, 1), round(sxw / W, 4), self.sy)
+        if self.locked and not self.differs(m, 1.5):
+            return False                  # reglage actuel deja bon a 1,5 px pres
+        if self._shift(m) <= self.DEAD_ZONE:
+            m = (m[0], 0.0, 0.0, 1.0, m[4])
+        self.dx, self.dy, self.sx = m[1], m[2], m[3]
+        self.score, self.locked, self.source = m[0], True, "duel"
+        self.duel_votes = []
+        return True
+
     # --- PS2 : calage vertical (panneau LP / menu titre) ----------------------------
 
     def measure(self, img):
@@ -460,6 +542,11 @@ class Framing:
         True si le reglage change. Une fois cale : surveillance (ecran titre, ecran du deck)."""
         # Deja cale : mesure rapide (sans recherche d'echelle), un changement doit etre
         # confirme par plusieurs mesures.
+        if self.manual:
+            return False
+        duel = self._calibrate_duel(img)
+        if duel is not None:
+            return duel                   # ecran de duel : ni titre ni deck a chercher
         pairs = [(1.0, 1.0)]
         if not self.full:
             if self.pair_hit not in (None, (1.0, 1.0)):
@@ -490,7 +577,7 @@ class Framing:
             if sure and (not self.full or self.differs(m, 0.4)):
                 self.dx, self.dy, self.sx, self.sy = m[1], m[2], m[3], m[4]
                 self.score, self.locked, self.full = m[0], True, True
-                self.full_votes = []
+                self.full_votes, self.source = [], "full"
                 return True
             return False
         if self.full:
@@ -505,7 +592,7 @@ class Framing:
         # le menu titre ne reste qu'une a deux secondes a l'ecran.
         if m[0] >= self.SURE or (len(self.votes) == self.VOTES and len(set(self.votes)) == 1):
             self.dy, self.sy = float(m[1]), float(m[2])
-            self.score, self.locked = m[0], True
+            self.score, self.locked, self.source = m[0], True, "panel"
             return True
         return False
 
@@ -815,8 +902,12 @@ def card_compare(ref, cur):
     La case ATK/DFD est recalee a +-3 px (une carte bouge parfois d'un pixel, ce qui
     suffirait a faire croire que le texte change). Mesure sur trois videos : meme
     carte fixe <= 2,0 ; ATK qui defile >= 8."""
-    if ref is None or cur is None or abs(ref[0] - cur[0]) > 4 or abs(ref[1] - cur[1]) > 4:
+    if ref is None or cur is None:
         return "other"
+    if abs(ref[0] - cur[0]) > 4 or abs(ref[1] - cur[1]) > 4:
+        # Reference prise pendant que la carte arrivait (y ~ 120, posee a y ~ 127 : Megamorph sur
+        # Stone D., VOD DuckStation du 03/12) : la suite est comparee a sa place finale.
+        return "turning"
     if ref[3].shape != (54, 116) or cur[3].shape != (54, 116):
         return "other"
     # Meme illustration : < 1,3 sur une capture nette, jusqu'a 4,1 sur un stream compresse.
@@ -826,7 +917,10 @@ def card_compare(ref, cur):
         # prise penchee ; 17 a 18 sur les Megamorph de la video d'Aifo0s du 24/11).
         return "turning"
     if art > 4.5:
-        return "other"
+        # Meme place, illustration qui change encore : la carte finit de s'eclaircir apres le
+        # flash (Kairyu-Shin, Thunder Dragon, VOD du 09/12 : 7,6 a la 2e image). Nouvelle
+        # reference ; "other" seulement quand la carte a disparu.
+        return "turning"
     inner = ref[3][3:-3, 3:-3]
     r = cv2.matchTemplate(cur[3], inner, cv2.TM_SQDIFF)
     d = float(np.sqrt(r.min() / inner.size))
@@ -1038,7 +1132,7 @@ class ScreenTemplate:
         found = img[y0 + by:y0 + by + h, x0 + bx:x0 + bx + w]
         if found.size == 0:
             return 0.0
-        color_ok = np.abs(found.mean((0, 1)) - self.mean_color).max() < 40
+        color_ok = np.abs(np.array(cv2.mean(found)[:3]) - self.mean_color).max() < 40   # cv2 : 100x numpy
         return float(best) if color_ok else 0.0
 
     def matches(self, img, prep=None):
@@ -1093,6 +1187,7 @@ class TemplateLibrary:
                 os.remove(os.path.join(self.folder, f))
         self.save()
 
-    def matching(self, img, prep=None):
+    def matching(self, img, prep=None, skip=()):
+        """skip : actions a ne pas chercher sur cette image (impossibles a ce moment)."""
         prep = prep if prep is not None else prepare(img)
-        return [t for t in self.items if t.matches(img, prep)]
+        return [t for t in self.items if t.action not in skip and t.matches(img, prep)]
