@@ -42,8 +42,21 @@ def stat_points(stat, value):
     return 0
 
 
+# Stats qui ne font que baisser pendant un duel : leur palier suivant est celui du dessous.
+DECREASING = {"lp"}
+
+
 def next_threshold(stat, value):
-    """(valeur a atteindre, points apres) pour le palier suivant, ou None."""
+    """(valeur a atteindre, points apres) pour le palier suivant, ou None. Les LP ne font
+    que baisser : leur palier suivant est celui du dessous (7600 LP : a 6999, +0), pas
+    celui du dessus (a 8000, +6), qu'on ne peut plus atteindre."""
+    if stat in DECREASING:
+        lower = 0
+        for upper, _pts in RANK_TABLE[stat]:
+            if upper is None or value < upper:
+                break
+            lower = upper
+        return (lower - 1, stat_points(stat, lower - 1)) if lower > 0 else None
     for upper, _pts in RANK_TABLE[stat]:
         if upper is not None and value < upper:
             return upper, stat_points(stat, upper)

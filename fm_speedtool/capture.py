@@ -169,6 +169,55 @@ def list_windows():
     return out
 
 
+def list_windows_info():
+    """Fenetres visibles assez grandes pour afficher le jeu, les plus grandes d'abord :
+    (fenetre, titre, programme, largeur, hauteur). Celles de FM Speed Tool sont ecartees."""
+    own = os.getpid()
+    found = []
+    cls = ctypes.create_unicode_buffer(64)
+
+    def cb(hwnd, _):
+        if user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd) and not _hidden(hwnd):
+            title = window_title(hwnd)
+            user32.GetClassNameW(hwnd, cls, 64)
+            if cls.value in ("Progman", "WorkerW", "Shell_TrayWnd") or title.startswith("FM Speed Tool"):
+                return True
+            pid = wt.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            r = wt.RECT()
+            user32.GetClientRect(hwnd, ctypes.byref(r))
+            if title and pid.value != own and r.right * r.bottom >= 160 * 120:
+                found.append((hwnd, title, process_exe(hwnd), r.right, r.bottom))
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    found.sort(key=lambda f: -f[3] * f[4])
+    return found
+
+
+def _hidden(hwnd):
+    """Fenetre presente mais pas affichee (applis Windows en veille, fenetres outils)."""
+    cloaked = wt.DWORD()
+    try:
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(wt.HWND(hwnd), 14, ctypes.byref(cloaked), 4)   # DWMWA_CLOAKED
+    except (AttributeError, OSError):
+        pass
+    ex = ctypes.windll.user32.GetWindowLongW(wt.HWND(hwnd), -20)                                # GWL_EXSTYLE
+    tool = ex & 0x80 and not ex & 0x40000                                                     # TOOLWINDOW sans APPWINDOW
+    return bool(cloaked.value) or bool(tool)
+
+
+def preview(hwnd):
+    """Image de la fenetre (meme recouverte : PrintWindow ; sinon copie de l'ecran), ou None."""
+    try:
+        img = _grab(hwnd, True)
+        if img is None or img.max() < 8:          # rendu GPU que PrintWindow ne voit pas
+            img = _grab(hwnd, False)
+        return img
+    except OSError:
+        return None
+
+
 def find_window_titled(title):
     """Fenetre visible dont le titre vaut exactement `title` (sinon le contient)."""
     exact, partial = [], []
@@ -304,6 +353,7 @@ class WindowCapture:
     DXGI si possible (60 img/s), sinon copie GDI."""
 
     RESEARCH = 1.0                        # fenetre recouverte : nouvelle recherche toutes les 1 s
+    MISSING_SEARCH = 0.5                  # aucune fenetre du jeu : recherche toutes les 0,5 s
 
     def __init__(self):
         self.hwnd = None
@@ -330,8 +380,11 @@ class WindowCapture:
     def ensure_window(self):
         if self.hwnd and user32.IsWindowVisible(self.hwnd):
             return True
+        now = time.monotonic()
+        if self.hwnd is None and now < self.next_search:
+            return False                  # pas de fenetre : pas une recherche par image
         self.hwnd = self._search()
-        self.next_search = time.monotonic() + self.RESEARCH
+        self.next_search = now + (self.RESEARCH if self.hwnd is not None else self.MISSING_SEARCH)
         return self.hwnd is not None
 
     def reset(self):
@@ -346,6 +399,7 @@ class WindowCapture:
             self.title = title
             self.emulator = emulator
             self.hwnd = None
+            self.next_search = 0.0
 
     def grab(self):
         if not self.ensure_window() or user32.IsIconic(self.hwnd):

@@ -9,8 +9,11 @@ import os
 import sys
 import time
 
+import cv2
+
 import fmlogic
 import opponents
+import routes
 import starchips
 import vision
 from i18n import N_, _
@@ -19,6 +22,10 @@ STAT_ACTIONS = ("fusion", "equip", "magic", "trap", "eff_atk", "def_win", "faced
 
 HUD_ON_FRAMES = 3        # images consecutives pour valider l'apparition du HUD
 DUEL_GONE_SECONDS = 8.0  # HUD absent aussi longtemps, resultat connu : fin du duel
+# Ecrans jamais affiches pendant qu'un duel montre son panneau des LP.
+OFF_DUEL_ACTIONS = frozenset({"new_run", "title_newgame", "opponent", "game_menu", "deck_screen",
+                              "chest_screen", "password_screen"})
+RESTART_GAP = 1.0        # HUD absent au moins aussi longtemps : peut etre un nouveau duel
 RESULT_WAIT = 30.0       # resultat inconnu : attente de RESULTS OF DUEL (WINNER) avant d'abandonner
 EDGE_COOLDOWN = 1.5      # anti-rebond des gabarits
 FADE_WINDOW = 0.8        # NEW GAME valide : l'ecran titre s'assombrit dans ce delai
@@ -41,6 +48,8 @@ PLACE_CONFIRM = 1.2      # la camera zoome sur le terrain dans ce delai si la po
 DECK_FRAMING_WAIT = 1.0  # ecran du deck pas encore cale : lecture retenue au plus aussi longtemps
 PORTRAIT_VALID = 600.0  # portrait de campagne vu au plus tot aussi longtemps avant le duel (deck refait entre)
 PORTRAIT_AFTER = 60.0   # portrait du vaincu dans le dialogue d'apres-duel : ignore aussi longtemps
+MAGIC_HOLD = 0.5         # magie activee : ni flash ni revelation tant qu'elle est a l'ecran, et 0,5 s apres
+WATCH_SAME = 6           # grande carte vue fixe sur autant d'images (cadence normale) : fusion sans demander au son
 PLACE_CANCEL = 1.0       # choix de la case annule : l'ecran d'orientation revient dans ce delai (~0,3 s)
 # Types de split (transmis au script LiveSplit, qui filtre selon ses reglages)
 SPLIT_WIN, SPLIT_FIRST_LOSS, SPLIT_FARM, SPLIT_OTHER = 1, 2, 3, 4
@@ -55,7 +64,7 @@ class Tracker:
         self.learned = learned            # gabarits en plus (tests) ou None
         self.deck = deck                  # deckscreen.DeckReader (lecture du deck) ou None
         self.on_event = on_event          # callback(type, message)
-        self.options = {"split_first_loss": True, "auto_reset": True, "auto_start": True,
+        self.options = {"split_first_loss": True, "auto_reset": True, "auto_start": True, "race": False,
                         "split_farm_v2": False,
                         # Chargement d'une sauvegarde : "undo" annule dans LiveSplit les splits
                         # faits depuis cette sauvegarde ; "skip" ignore les N prochains.
@@ -66,6 +75,7 @@ class Tracker:
         self.edges = {}
         base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
         self.name_reader, self.portraits = opponents.load(os.path.join(base, "assets"))
+        self.route = None                 # route suivie (routes.py) : rang vise par adversaire
         self.star_reader = starchips.TotalReader(os.path.join(base, "assets"))
         self.star_read = None             # (total lu sur l'ecran PASSWORD, depuis quand)
         self.last_split = (SPLIT_OTHER, "")
@@ -92,6 +102,7 @@ class Tracker:
         self.spoils = 0                   # etoiles vues sur l'ecran RESULTS OF DUEL en cours
         self.results_at = -1e9
         self.stars_pending = None         # (etoiles du rang estime, echeance) : victoire non lue
+        self.stars_estimated = 0          # etoiles du rang estime deja ajoutees (resultats en retard)
         self.losses = 0
         self.wins = 0
         self.free_wins = 0
@@ -136,8 +147,10 @@ class Tracker:
         self.flash_start = -1e9
         self.reveal_watch = None          # (debut, carte) : fusion ou equipement a confirmer
         self.reveal_equip_only = False    # carte apparue sans flash vu : equipement ou rien
+        self.reveal_same = 0              # images ou la carte observee est restee la meme (ATK fixe)
         self.fe_prev = -1e9               # image precedente vue par _fusion_equip
         self.last_reveal = -1e9           # derniere fusion/equipement compte
+        self.magic_until = -1e9           # magie activee a l'ecran : flash et grande carte ignores
         self.battle = None
         self.def_win_pending = None       # (LP du COM avant le combat, limite) : victoire en defense a confirmer
         self.manual = {k: 0 for k in fmlogic.RANK_TABLE}
@@ -152,7 +165,10 @@ class Tracker:
 
     @property
     def target(self):
-        return "A-TEC" if "pegasus" in self.opponent.lower() else None
+        """Rang vise contre l'adversaire du duel, d'apres la route suivie (ou None)."""
+        if self.route is None:
+            return "A-TEC" if "pegasus" in self.opponent.lower() else None
+        return routes.target(self.route, self.opponent, self.free_duel)
 
     # --- boucle ----------------------------------------------------------------
 
@@ -184,17 +200,25 @@ class Tracker:
             img = self.framing.apply(raw)
         self.last_frame = img
         prep = vision.prepare(img)
-        matches = {t.action: t for t in self.builtin.matching(img, prep)}
+        hud_now = vision.hud_present(img)
+        # Duel en cours, panneau des LP a l'ecran : les ecrans hors duel (titre, deck, menu,
+        # choix de l'adversaire...) ne peuvent pas etre la ; on ne les cherche pas (vitesse).
+        skip = OFF_DUEL_ACTIONS if self.in_duel and hud_now else ()
+        matches = {t.action: t for t in self.builtin.matching(img, prep, skip)}
         if self.learned is not None:
             for t in self.learned.matching(img, prep):
                 matches.setdefault(t.action, t)
                 if t.action == "opponent":
                     matches["opponent"] = t
-        hud_now = vision.hud_present(img)
         self._title(img, matches, now)
         if self._edge("name_entry", "new_run" in matches, now) and now - self.last_new_run > NAME_ENTRY_GRACE:
             self._new_run(now, _("ecran du nom"))
         if self._edge("free_duel", "free_duel" in matches, now):
+            if self.in_duel:
+                # Ecran de choix du Free Duel : le duel d'avant est forcement fini, meme si le
+                # HUD revient moins de DUEL_GONE_SECONDS apres (resultats passes vite, Free Duel
+                # relance aussitot : stats du duel d'avant gardees, rapporte par Aetienne).
+                self._end_duel(self.decided, now)
             if not self.free_pending:
                 self.on_event("info", _("Ecran Free Duel : prochain duel en Free Duel"))
             self.free_pending = True
@@ -295,10 +319,18 @@ class Tracker:
             self.results_at = now
         elif self.spoils and now - self.results_at > 1.0:
             n, self.spoils, self.stars_pending = self.spoils, 0, None
-            self.add_stars(n, _("fin de duel"))
+            if self.stars_estimated:
+                # Resultats arrives apres le delai (Nitemare : plus de 15 s) : les etoiles lues
+                # remplacent celles du rang estime, deja ajoutees.
+                n, self.stars_estimated = n - self.stars_estimated, 0
+                if n:
+                    self.add_stars(n, _("fin de duel, rang estime corrige"))
+            else:
+                self.add_stars(n, _("fin de duel"))
         if self.stars_pending and now > self.stars_pending[1]:
             n, self.stars_pending = self.stars_pending[0], None
             if n:
+                self.stars_estimated = n
                 self.add_stars(n, _("rang estime, ecran des resultats non lu"))
 
     def _star_total(self, img, matches, now):
@@ -357,7 +389,7 @@ class Tracker:
         reached, self.wins, self.losses, stars, deck = self.save_point
         # Etoiles : celles de la sauvegarde ; un gain encore en attente (victoire juste avant
         # le chargement) ne doit pas s'y ajouter ensuite.
-        self.stars_pending, self.spoils = None, 0
+        self.stars_pending, self.spoils, self.stars_estimated = None, 0, 0
         if deck is not None and self.deck is not None:
             # Le jeu revient au deck de la sauvegarde : le deck lu aussi (cartes gagnees,
             # ajoutees ou retirees depuis : oubliees), compteurs du Final 6 compris.
@@ -396,7 +428,7 @@ class Tracker:
         en glissant. Deplacer le curseur sur LOAD laisse les boutons en place (et
         valider LOAD ne part pas de NEW GAME) : aucun reset. Secours : le fondu au noir
         qui suit."""
-        bright = float(img.mean())
+        bright = float(sum(cv2.mean(img)[:3]) / 3)        # moyenne de l'image (cv2 : bien plus rapide)
         if "title_newgame" in matches:
             self.title_armed = bright
             self.title_left_at = None
@@ -436,10 +468,25 @@ class Tracker:
             return True
         return com == 8000 and you == 8000
 
+    def _restarted(self, img):
+        """HUD revenu apres une courte absence, alors que le duel est deja gagne ou perdu :
+        LP du perdant de nouveau au-dessus de 0, c'est un nouveau duel (au debut, les LP
+        montent jusqu'a 8000)."""
+        # Free Duel seulement : en campagne, le dialogue separe deux duels (et ce test, fragile,
+        # pourrait couper un duel a tort).
+        if not self.free_duel or self.decided not in ("win", "loss"):
+            return False
+        loser = "com_lp" if self.decided == "win" else "you_lp"
+        lp = self.digits.read(img, loser)
+        return lp is not None and lp > 0
+
     def _hud_frame(self, img, now):
         if self.in_duel and now - self.hud_last_seen > DUEL_GONE_SECONDS and self._new_duel_hud(img):
             # Duel en attente de son resultat, mais un nouveau duel commence (sauvegarde
             # rechargee, reset) : on ferme l'ancien.
+            self._end_duel(self.decided, now)
+            self.hud_frames = 0
+        elif self.in_duel and now - self.hud_last_seen > RESTART_GAP and self._restarted(img):
             self._end_duel(self.decided, now)
             self.hud_frames = 0
         self.hud_last_seen = now
@@ -492,9 +539,11 @@ class Tracker:
         if self.hud["you_lp"] is not None:
             self.stats["lp"] = self.hud["you_lp"]
         if not self.decided:
-            if values["com_lp"] == 0:
+            # Deux images de suite : une lecture isolee a 0 en plein duel ferait croire le
+            # duel fini (et le retour du HUD a un nouveau duel).
+            if values["com_lp"] == 0 and prev.get("com_lp") == 0:
                 self.decided = "win"
-            elif values["you_lp"] == 0:
+            elif values["you_lp"] == 0 and prev.get("you_lp") == 0:
                 self.decided = "loss"
 
     def _start_duel(self, img, now):
@@ -504,6 +553,7 @@ class Tracker:
         self.hud_last_seen = now
         self.free_duel = self.free_pending
         self.free_pending = False
+        self.stars_estimated = 0          # resultats d'un nouveau duel : plus de correction
         self.opponent = self.next_opponent
         if not self.free_duel and self.portrait and now - self.portrait[1] < PORTRAIT_VALID:
             self.opponent = self.portrait[0]
@@ -513,7 +563,7 @@ class Tracker:
         self.active = vision.active_player(img)
         mode = "Free Duel" if self.free_duel else _("Campagne")
         who = _(" contre {name}", name=self.opponent) if self.opponent else ""
-        goal = _(" - objectif A-TEC") if self.target else ""
+        goal = _(" - objectif {rank}", rank=self.target) if self.target else ""
         self.on_event("duel_start", _("Debut de duel ({mode}){who}{goal}", mode=mode, who=who, goal=goal))
 
     def _end_duel(self, result, now):
@@ -591,6 +641,8 @@ class Tracker:
             t0, ref = self.reveal_watch
             cur = vision.reveal_card(img)
             verdict = vision.card_compare(ref, cur)
+            if verdict in ("same", "turning"):
+                self.reveal_same += 1         # carte toujours la, ATK fixe
             if verdict == "counting":
                 # ATK/DFD qui defile sous les yeux : equipement certain, le son ne le contredit
                 # pas (VOD avec la voix du streamer par-dessus : Megamorph entendu "fusion",
@@ -612,9 +664,20 @@ class Tracker:
         # du 03/12) : la grande carte verte suit le flash blanc de la fusion, alors qu'une magie
         # activee s'affiche avant son flash. Le front est suivi meme quand il ne compte pas.
         after_fusion = bool(self.reveal_watch) or now <= self.reveal_until
-        if self._edge("magic_card", hud and vision.magic_card_shown(img), now) and not after_fusion:
+        magic_shown = hud and vision.magic_card_shown(img)
+        if self._edge("magic_card", magic_shown, now) and not after_fusion:
             self.stats["magic"] += 1
             self.on_event("stat", _("Magie pure +1"))
+            self.magic_until = now + MAGIC_HOLD
+        elif magic_shown and now <= self.magic_until:
+            self.magic_until = now + MAGIC_HOLD
+        if now <= self.magic_until:
+            # Magie activee encore a l'ecran : l'illustration claire de la carte (eclairs de
+            # Raigeki) fait un flash blanc, et la grande carte qui pivote passe pour une
+            # revelation : ni fusion ni equipement (Shadi, VOD du 09/12 : equipement compte au son).
+            self.reveal_watch = None
+            self.reveal_until = self.equip_until = 0.0
+            return
         flash = vision.white_flash(img) > 3000
         if flash:
             if now - self.last_flash > FLASH_GAP:
@@ -645,6 +708,7 @@ class Tracker:
             if slow and up and not self.reveal_watch:
                 self.reveal_watch = (now, vision.reveal_card(img))
                 self.reveal_equip_only = True
+                self.reveal_same = 0
             return
         card = vision.reveal_card(img)    # grande carte a la hauteur d une revelation (pas un combat)
         if card is None:
@@ -656,6 +720,7 @@ class Tracker:
             # Flash blanc : fusion, sauf si l'ATK de la carte se met a defiler.
             self.reveal_watch = (now, card)
             self.reveal_equip_only = False
+            self.reveal_same = 0
 
     def _watch_timeout(self):
         """Grande carte observee sans ATK qui defile : fusion apres un flash, rien sinon."""
@@ -663,7 +728,11 @@ class Tracker:
             self.reveal_watch = None
             self.reveal_equip_only = False
             return
-        self._count_reveal("fusion")
+        # Carte suivie a cadence normale, ATK fixe : un equipement l'aurait fait defiler (13 a 41,
+        # seuil 8). Le son n'est pas consulte : sur les VOD DuckStation des 03/12 et 09/12, il
+        # entendait un equipement sur 10 fusions sur 11 (combinaisons ratees juste avant, voix,
+        # musique). Capture lente (peu d'images) : le son tranche toujours.
+        self._count_reveal("fusion", source="watched" if self.reveal_same >= WATCH_SAME else "flash")
 
     def _count_reveal(self, kind, source="flash"):
         self.reveal_watch = None

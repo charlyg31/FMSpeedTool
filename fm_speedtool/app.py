@@ -1,14 +1,25 @@
 """FM Speed Tool : autosplit LiveSplit, rang A-TEC et Final 6 par analyse d'image.
 Tout est sur une seule page."""
 
-import json
 import os
-import queue
-import sys
-import threading
-import time
-import tkinter as tk
-from tkinter import messagebox, ttk
+
+# Avant numpy / OpenCV : leurs calculs portent sur de petites images (640x512). Repartis sur
+# tous les coeurs, ils coutent plus en coordination qu'ils ne font gagner (mesure : 18,6 ms de
+# processeur par image avec 16 fils, 10,9 ms avec 2, meme temps reel) et chaque fil prend de
+# la memoire.
+for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
+
+import concurrent.futures  # noqa: E402
+import json  # noqa: E402
+import queue  # noqa: E402
+import sys  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+import tkinter as tk  # noqa: E402
+from tkinter import messagebox, ttk  # noqa: E402
+
+import cv2  # noqa: E402
 
 import capture
 import deckscreen
@@ -18,6 +29,8 @@ import fmlogic
 import i18n
 import livesplit_bridge
 import passwords
+import routes
+import viewers
 import tracker
 import vision
 from i18n import _
@@ -29,8 +42,11 @@ BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 BUILTIN_DIR = os.path.join(BASE_DIR, "assets", "builtin")
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 FPS_TARGET = 60
+IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 s
+OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
+cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.32"                  # affichee dans le titre de la fenetre
+VERSION = "1.33"                  # affichee dans le titre de la fenetre
 
 DEFAULT_CONFIG = {
     "host": "localhost", "port": 16834,
@@ -42,7 +58,7 @@ DEFAULT_CONFIG = {
     "use_audio": True,            # le son du jeu tranche entre fusion et equipement
     "livesplit_mode": "script",   # "script" (FMSpeedTool.asl), "tcp" (serveur TCP) ou "one" (LiveSplit One)
     "one_port": 16835,            # port du serveur WebSocket auquel LiveSplit One se connecte
-    "options": {"split_first_loss": True, "auto_reset": True, "auto_start": True, "split_farm_v2": False,
+    "options": {"split_first_loss": True, "auto_reset": True, "auto_start": True, "race": False, "split_farm_v2": False,
                 "load_mode": "undo", "all_duelists": False},
     "f6": {f: 0 for f in fmlogic.F6_FIELDS}, "dark_hole": False, "equips": [],
     # Modules affiches (petit ecran : n'afficher que le rang, par exemple)
@@ -104,8 +120,13 @@ class Worker(threading.Thread):
             elif kind == "undo":
                 bridge.load()
             else:
-                bridge.reset()
-                bridge.start()
+                # Les cases de FM Speed Tool comptent aussi en mode script (avant, seules les
+                # cases Start/Reset du script decidaient : timer remis a zero en pleine race
+                # alors que "Reset auto" etait decoche).
+                if opts["auto_reset"] and not opts.get("race"):
+                    bridge.reset()
+                if opts["auto_start"] and not opts.get("race"):
+                    bridge.start()
             return
         ls = self.app.livesplit_one if self.app.cfg["livesplit_mode"] == "one" else self.app.livesplit
         try:
@@ -120,9 +141,9 @@ class Worker(threading.Thread):
                         ls.unsplit()
             else:
                 self.ls_saved_index = None
-                if opts["auto_reset"]:
+                if opts["auto_reset"] and not opts.get("race"):
                     ls.reset()
-                if opts["auto_start"]:
+                if opts["auto_start"] and not opts.get("race"):
                     ls.start()
         except OSError:
             if self.app.cfg["livesplit_mode"] == "one":
@@ -130,22 +151,35 @@ class Worker(threading.Thread):
             else:
                 self.events.put(("error", _("LiveSplit injoignable (serveur TCP demarre ?)")))
 
+    def _grab(self):
+        """(image, fenetre) ; appele dans le fil de capture."""
+        try:
+            return self.cap.grab(), self.cap.hwnd
+        except OSError:
+            return None, self.cap.hwnd
+
     def run(self):
+        # La capture de l'image suivante se fait pendant l'analyse de celle-ci (fil a part) :
+        # la copie GDI (~30 ms quand DXGI est indisponible) ne s'ajoute plus a l'analyse.
+        grabber = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="capture")
+        pending = grabber.submit(self._grab)
         frames, t0 = 0, time.monotonic()
         while self.running:
             start = time.monotonic()
+            frame, hwnd = pending.result()
             try:
-                frame = self.cap.grab()
-            except OSError:
-                frame = None
+                pending = grabber.submit(self._grab)
+            except RuntimeError:
+                return                    # fin du programme : le fil de capture est arrete
+
             self.window_ok = frame is not None
-            if frame is not None and self.cap.hwnd != self.hwnd:
+            if frame is not None and hwnd != self.hwnd:
                 # Autre fenetre (emulateur relance...) : bandes noires recherchees de nouveau.
-                self.hwnd = self.cap.hwnd
+                self.hwnd = hwnd
                 with self.lock:
                     self.app.tracker.area = vision.GameArea()
             if self.app.tracker.audio is not None and frame is not None:
-                self.app.tracker.audio.follow(self.cap.hwnd)   # son du programme du jeu
+                self.app.tracker.audio.follow(hwnd)   # son du programme du jeu
             if frame is not None:
                 with self.lock:
                     self.app.tracker.process(frame)
@@ -158,7 +192,10 @@ class Worker(threading.Thread):
             if time.monotonic() - t0 >= 1.0:
                 self.fps = frames / (time.monotonic() - t0)
                 frames, t0 = 0, time.monotonic()
-            time.sleep(max(0.0, 1.0 / FPS_TARGET - (time.monotonic() - start)))
+            # Pas d'image (jeu ferme, masque, reduit) : inutile de tourner a 60 par seconde.
+            period = 1.0 / FPS_TARGET if frame is not None else IDLE_PERIOD
+            time.sleep(max(0.0, period - (time.monotonic() - start)))
+        grabber.shutdown(wait=False)
 
 
 class App:
@@ -190,6 +227,9 @@ class App:
         self.tracker = tracker.Tracker(self.digits, self.builtin, None,
                                        lambda k, m: self.worker.on_event(k, m), deck=self.deck)
         self.tracker.options.update(self.cfg["options"])
+        # Route suivie : rang vise contre chaque adversaire (Any%, All Duelists, Custom...).
+        routes.ensure(self.cfg)
+        self.tracker.route = self.cfg["routes"].get(self.cfg["route"])
         # Etoiles de la run : gardees d'une session a l'autre (une nouvelle partie remet a 0).
         try:
             self.tracker.stars = max(0, int(self.cfg.get("stars", 0)))
@@ -206,6 +246,9 @@ class App:
         self.framing_key = f"{source}_framing"
         self.tracker.framing = vision.Framing.from_values(os.path.join(BASE_DIR, "assets", "hud_ref.png"),
                                                           self.cfg.get(self.framing_key), vertical=True)
+        self.tracker.framing.manual = bool(self.cfg.get(self.framing_key + "_manual"))
+        if self.tracker.framing.manual:
+            self.tracker.framing.source = "manual"
         self._setup_audio()
         self.worker = Worker(self)
         self.worker.cap.set_source((self.cfg.get("ps2_window") or "?") if ps2 else None,
@@ -399,16 +442,17 @@ class App:
         # Source du jeu (en haut a droite) : fenetre ePSXe, ou fenetre qui affiche la
         # PS2 (carte d'acquisition, projecteur OBS...).
         self.source = tk.StringVar(value=self.cfg.get("source", "epsxe"))
-        self.ps2_window = tk.StringVar(value=self.cfg.get("ps2_window", ""))
-        self.ps2_box = ttk.Combobox(top, textvariable=self.ps2_window, width=24,
-                                    postcommand=lambda: self.ps2_box.configure(values=capture.list_windows()))
-        self.ps2_box.bind("<<ComboboxSelected>>", lambda e: self._set_ps2_window())
-        self.ps2_box.bind("<Return>", lambda e: self._set_ps2_window())
+        self.ps2_window = tk.StringVar(value=self.cfg.get("ps2_window", "") or _("(aucune)"))
+        ttk.Button(top, text=_("Cadrage..."), command=self._open_framing).pack(side="right")
         self.ps2_recal = ttk.Button(top, text=_("Recaler"), command=self._recalibrate)
         self.ps2_recal.pack(side="right")
         if self.source.get() == "ps2":
-            self.ps2_box.pack(side="right", padx=4)
+            # Fenetre qui affiche la PS2 : choisie dans une liste avec apercu.
+            ttk.Button(top, text=_("Choisir..."), command=self._pick_ps2_window).pack(side="right", padx=(2, 6))
+            ttk.Label(top, textvariable=self.ps2_window, width=22, anchor="e").pack(side="right")
             ttk.Label(top, text=_("Fenetre :")).pack(side="right")
+            if not self.cfg.get("ps2_window"):
+                self.root.after(600, self._pick_ps2_window)   # rien de choisi : on le demande
         for value in ("ps2", "duckstation", "epsxe"):
             ttk.Radiobutton(top, text=SOURCES[value], value=value, variable=self.source,
                             command=self._set_source).pack(side="right", padx=(2, 12) if value == "ps2" else 2)
@@ -428,7 +472,8 @@ class App:
             return f
 
         for r, title, keys in ((0, _("Timer :"), (("auto_reset", _("Reset auto (NEW GAME)")),
-                                                   ("auto_start", _("Demarrer le timer (NEW GAME)")))),
+                                                   ("auto_start", _("Demarrer le timer (NEW GAME)")),
+                                                   ("race", _("Mode race (ni reset ni depart auto)")))),
                                (1, _("Splits :"), (("split_first_loss", _("Split 1re defaite (Heishin 1)")),
                                                     ("split_farm_v2", _("Split fin de farm")),
                                                     ("all_duelists", _("All Duelists (DMK + Heishin en Free Duel)"))))):
@@ -504,19 +549,41 @@ class App:
 
     def _set_source(self):
         src = self.source.get()
-        if src == self.cfg.get("source", "epsxe"):
+        old = self.cfg.get("source", "epsxe")
+        if src == old:
             return
+        if src == "ps2":
+            # PS2 : d'abord la fenetre qui affiche le jeu (sinon rien a capturer).
+            def picked(title):
+                self.cfg["ps2_window"] = title
+                self._apply_source(src)
+            viewers.WindowPicker(self, picked, on_cancel=lambda: self.source.set(old))
+            return
+        self._apply_source(src)
+
+    def _apply_source(self, src):
         self.cfg["source"] = src
         self._save_config()
         if messagebox.askyesno("FM Speed Tool", _("Redemarrer maintenant pour changer de source ?")):
             self.restart()
 
-    def _set_ps2_window(self):
-        title = self.ps2_window.get().strip()
+    def _pick_ps2_window(self):
+        viewers.WindowPicker(self, self._set_ps2_window)
+
+    def _set_ps2_window(self, title):
         self.cfg["ps2_window"] = title
+        self.ps2_window.set(title)
         self._save_config()
         self.worker.cap.set_source(title or "?")
+        self._recalibrate()               # autre fenetre : bandes noires et cadrage a refaire
         self._log(_("Fenetre PS2 : {title}", title=title))
+
+    def _open_framing(self):
+        w = getattr(self, "framing_window", None)
+        if w is not None and w.winfo_exists():
+            w.lift()
+            return
+        viewers.FramingWindow(self)
 
     def _recalibrate(self):
         """Repart de zero : fenetre du jeu recherchee de nouveau (celle trouvee au lancement
@@ -547,8 +614,18 @@ class App:
     def restart(self):
         import subprocess
         args = [sys.executable] + ([] if getattr(sys, "frozen", False) else [os.path.abspath(sys.argv[0])])
+        # Le nouveau lancement attend la fin de celui-ci (port LiveSplit One, son, memoire
+        # partagee encore pris sinon).
+        args += ["--after", str(os.getpid())]
+        env = dict(os.environ)
+        # .exe en un seul fichier : sans cela, le nouveau lancement reprend le dossier
+        # temporaire de celui-ci, efface a sa fermeture, et plante ensuite (fichiers et DLL
+        # disparus) ; vu en passant de DuckStation a ePSXe.
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        for k in [k for k in env if k.startswith("_PYI") or k == "_MEIPASS2"]:
+            del env[k]
         self.close()
-        subprocess.Popen(args, close_fds=True)
+        subprocess.Popen(args, close_fds=True, env=env)
 
     def _set_ls_mode(self):
         self.cfg["livesplit_mode"] = self.ls_mode.get()
@@ -672,6 +749,13 @@ class App:
         ttk.Combobox(top, textvariable=self.target, width=7, state="readonly",
                      values=[b[2] for b in fmlogic.BANDS]).pack(side="right")
         ttk.Label(top, text=_("Objectif")).pack(side="right", padx=4)
+        ttk.Button(top, text="...", width=3, command=self._open_routes).pack(side="right", padx=(2, 8))
+        self.route_var = tk.StringVar(value=self.cfg["route"])
+        self.route_box = ttk.Combobox(top, textvariable=self.route_var, width=13, state="readonly",
+                                      values=list(self.cfg["routes"]))
+        self.route_box.pack(side="right")
+        self.route_box.bind("<<ComboboxSelected>>", lambda _e: self._select_route(self.route_var.get()))
+        ttk.Label(top, text=_("Route")).pack(side="right", padx=4)
         self.duel_info = tk.StringVar()
         ttk.Label(box, textvariable=self.duel_info, foreground="#555").pack(anchor="w")
 
@@ -692,6 +776,31 @@ class App:
         self.advice = tk.StringVar()
         ttk.Label(box, textvariable=self.advice, justify="left", font=("Consolas", 9)).pack(anchor="w")
 
+    # --- routes ----------------------------------------------------------------------
+
+    def _select_route(self, name):
+        """Suit cette route : son rang vise s'applique des le duel en cours."""
+        if name not in self.cfg["routes"]:
+            return
+        self.cfg["route"] = name
+        self.route_var.set(name)
+        with self.worker.lock:
+            self.tracker.route = self.cfg["routes"][name]
+        self._last_duel_key = None          # objectif du duel en cours recalcule
+        self._save_config()
+
+    def _routes_changed(self):
+        self.route_box.configure(values=list(self.cfg["routes"]))
+        if self.cfg["route"] not in self.cfg["routes"]:
+            routes.ensure(self.cfg)
+        self._select_route(self.cfg["route"])
+
+    def _open_routes(self):
+        if getattr(self, "routes_window", None) is not None and self.routes_window.winfo_exists():
+            self.routes_window.lift()
+            return
+        RoutesWindow(self)
+
     def _adjust(self, stat, d):
         with self.worker.lock:
             self.tracker.manual[stat] += d
@@ -710,7 +819,7 @@ class App:
         if duel_key != getattr(self, "_last_duel_key", None):
             self._last_duel_key = duel_key
             if tr.in_duel and tr.target:
-                self.target.set(tr.target)   # Pegasus : objectif A-TEC automatique
+                self.target.set(tr.target)   # rang vise par la route contre cet adversaire
         target = self.target.get()
         lo, hi = fmlogic.band_range(target)
         shown = max(0, min(99, total))  # le jeu borne le score a 0..99
@@ -1067,17 +1176,221 @@ class App:
             self.cfg["f6_window_geometry"] = self.f6_window.geometry()
             self._save_config()
         self.worker.running = False
+        self.worker.join(timeout=1.0)     # plus d'analyse pendant la fermeture
+        audio_src = self.tracker.audio
+        if audio_src is not None and getattr(audio_src, "capture", None) is not None:
+            audio_src.capture.stop.set()
         if isinstance(self.f6, f6calc.F6Process):
             self.f6.close()
         self.livesplit.close()
         self.livesplit_one.close()
+        if self.bridge is not None:
+            try:
+                self.bridge.close()
+            except (BufferError, OSError, ValueError):
+                pass
         self.root.destroy()
+
+
+class RoutesWindow:
+    """Routes : rang vise contre chaque adversaire, en campagne et en Free Duel."""
+
+    NONE = "-"
+
+    def __init__(self, app):
+        self.app = app
+        self.cfg = app.cfg
+        self.win = tk.Toplevel(app.root)
+        app.routes_window = self.win
+        self.win.title(_("Routes"))
+        self.win.transient(app.root)
+
+        top = ttk.Frame(self.win, padding=6)
+        top.pack(fill="x")
+        ttk.Label(top, text=_("Route")).pack(side="left")
+        self.name = tk.StringVar(value=self.cfg["route"])
+        self.box = ttk.Combobox(top, textvariable=self.name, width=18, state="readonly")
+        self.box.pack(side="left", padx=4)
+        self.box.bind("<<ComboboxSelected>>", lambda _e: self._show())
+        for text, cmd in ((_("Nouvelle"), self._new), (_("Dupliquer"), self._duplicate),
+                          (_("Renommer"), self._rename), (_("Supprimer"), self._delete),
+                          (_("Suivre cette route"), self._follow)):
+            ttk.Button(top, text=text, command=cmd).pack(side="left", padx=2)
+
+        ttk.Label(self.win, text=_("Rang vise contre chaque adversaire ({none} : pas d'objectif, "
+                                   "celui choisi a la main reste).", none=self.NONE),
+                  foreground="#555", padding=(6, 0)).pack(anchor="w")
+        tools = ttk.Frame(self.win, padding=(6, 4))
+        tools.pack(fill="x")
+        self.fill_rank = tk.StringVar(value="A-TEC")
+        ttk.Label(tools, text=_("Tout mettre a")).pack(side="left")
+        ttk.Combobox(tools, textvariable=self.fill_rank, width=7, state="readonly",
+                     values=[self.NONE] + routes.RANKS).pack(side="left", padx=4)
+        ttk.Button(tools, text=_("en campagne"), command=lambda: self._fill("campaign")).pack(side="left", padx=2)
+        ttk.Button(tools, text=_("en Free Duel"), command=lambda: self._fill("free")).pack(side="left", padx=2)
+
+        # Grille des 39 adversaires, dans un cadre qui defile.
+        outer = ttk.Frame(self.win)
+        outer.pack(fill="both", expand=True)
+        canvas = tk.Canvas(outer, highlightthickness=0, height=480)
+        bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        grid = ttk.Frame(canvas, padding=6)
+        grid.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0, 0), window=grid, anchor="nw")
+        canvas.configure(yscrollcommand=bar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+        canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(-e.delta // 120, "units")
+                        if self.win.winfo_exists() and e.widget.winfo_toplevel() is self.win else None)
+
+        ttk.Label(grid, text=_("Adversaire"), font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
+        ttk.Label(grid, text=_("Campagne"), font=("Segoe UI", 9, "bold")).grid(row=0, column=1, padx=6)
+        ttk.Label(grid, text="Free Duel", font=("Segoe UI", 9, "bold")).grid(row=0, column=2, padx=6)
+        self.vars = {}
+        for r, opp in enumerate(routes.OPPONENTS, start=1):
+            ttk.Label(grid, text=opp).grid(row=r, column=0, sticky="w")
+            for c, mode in enumerate(routes.MODES, start=1):
+                v = tk.StringVar()
+                cb = ttk.Combobox(grid, textvariable=v, width=7, state="readonly",
+                                  values=[self.NONE] + routes.RANKS)
+                cb.grid(row=r, column=c, padx=6, pady=1)
+                cb.bind("<<ComboboxSelected>>", lambda _e, o=opp, m=mode, v=v: self._set(m, o, v.get()))
+                self.vars[(mode, opp)] = v
+        self._show()
+
+    def _route(self):
+        return self.cfg["routes"].get(self.name.get())
+
+    def _show(self):
+        self.box.configure(values=list(self.cfg["routes"]))
+        if self.name.get() not in self.cfg["routes"]:
+            self.name.set(self.cfg["route"])
+        route = self._route() or {}
+        for (mode, opp), v in self.vars.items():
+            v.set(route.get(mode, {}).get(opp, self.NONE))
+
+    def _set(self, mode, opp, rank):
+        route = self._route()
+        if route is None:
+            return
+        table = route.setdefault(mode, {})
+        if rank == self.NONE:
+            table.pop(opp, None)
+        else:
+            table[opp] = rank
+        self.app._routes_changed()
+
+    def _fill(self, mode):
+        route = self._route()
+        if route is None:
+            return
+        rank = self.fill_rank.get()
+        route[mode] = {} if rank == self.NONE else {o: rank for o in routes.OPPONENTS}
+        self._show()
+        self.app._routes_changed()
+
+    def _ask_name(self, title, initial=""):
+        from tkinter import simpledialog
+        name = simpledialog.askstring(title, _("Nom de la route :"), initialvalue=initial, parent=self.win)
+        name = (name or "").strip()
+        if not name:
+            return None
+        if name in self.cfg["routes"]:
+            messagebox.showerror(title, _("Une route porte deja ce nom."), parent=self.win)
+            return None
+        return name
+
+    def _new(self):
+        name = self._ask_name(_("Nouvelle route"))
+        if name:
+            self.cfg["routes"][name] = {"campaign": {}, "free": {}}
+            self.name.set(name)
+            self._show()
+            self.app._routes_changed()
+
+    def _duplicate(self):
+        route = self._route()
+        name = route is not None and self._ask_name(_("Dupliquer"), self.name.get() + " 2")
+        if name:
+            self.cfg["routes"][name] = routes.copy(route)
+            self.name.set(name)
+            self._show()
+            self.app._routes_changed()
+
+    def _rename(self):
+        old = self.name.get()
+        name = old in self.cfg["routes"] and self._ask_name(_("Renommer"), old)
+        if name:
+            self.cfg["routes"] = {(name if k == old else k): v for k, v in self.cfg["routes"].items()}
+            if self.cfg["route"] == old:
+                self.cfg["route"] = name
+            self.name.set(name)
+            self._show()
+            self.app._routes_changed()
+
+    def _delete(self):
+        old = self.name.get()
+        if len(self.cfg["routes"]) <= 1 or old not in self.cfg["routes"]:
+            return
+        if not messagebox.askyesno(_("Supprimer"), _("Supprimer la route {name} ?", name=old), parent=self.win):
+            return
+        del self.cfg["routes"][old]
+        if self.cfg["route"] == old:
+            self.cfg["route"] = next(iter(self.cfg["routes"]))
+        self.name.set(self.cfg["route"])
+        self._show()
+        self.app._routes_changed()
+
+    def _follow(self):
+        self.app._select_route(self.name.get())
+
+
+def _crash_log():
+    """Erreurs gardees dans %APPDATA%/FMSpeedTool/crash.log (le .exe n'a pas de console) :
+    exceptions Python (interface, fils) et plantages du programme (faulthandler)."""
+    import faulthandler
+    import traceback
+    try:
+        os.makedirs(APP_DIR, exist_ok=True)
+        path = os.path.join(APP_DIR, "crash.log")
+        if os.path.exists(path) and os.path.getsize(path) > 1_000_000:
+            os.replace(path, path + ".old")
+        log = open(path, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} FM Speed Tool {VERSION} ===\n")
+    faulthandler.enable(log)
+
+    def write(kind, etype, value, tb):
+        log.write(f"[{time.strftime('%H:%M:%S')}] {kind}\n" + "".join(traceback.format_exception(etype, value, tb)))
+
+    sys.excepthook = lambda t, v, tb: write("erreur", t, v, tb)
+    threading.excepthook = lambda a: write(f"erreur dans le fil {a.thread.name if a.thread else '?'}",
+                                           a.exc_type, a.exc_value, a.exc_traceback)
+    tk.Tk.report_callback_exception = lambda _self, t, v, tb: write("erreur de l'interface", t, v, tb)
+
+
+def _wait_previous():
+    """Relance (changement de source) : attend la fin du lancement precedent (5 s au plus)."""
+    if "--after" not in sys.argv:
+        return
+    try:
+        pid = int(sys.argv[sys.argv.index("--after") + 1])
+        import ctypes
+        h = ctypes.windll.kernel32.OpenProcess(0x00100000, False, pid)      # SYNCHRONIZE
+        if h:
+            ctypes.windll.kernel32.WaitForSingleObject(h, 5000)
+            ctypes.windll.kernel32.CloseHandle(h)
+    except (ValueError, IndexError, AttributeError, OSError):
+        pass
 
 
 def main():
     # Processus du tableur (F6Process) : dans le .exe, il relance l'exe, qui s'arrete ici.
     import multiprocessing
     multiprocessing.freeze_support()
+    _crash_log()
+    _wait_previous()
     # .exe sans console : stdout/stderr valent None, ce qui casse la barre de
     # progression (tqdm) de la bibliotheque de formules.
     for name in ("stdout", "stderr"):
