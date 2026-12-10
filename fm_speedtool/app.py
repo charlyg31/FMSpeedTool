@@ -23,6 +23,7 @@ import cv2  # noqa: E402
 
 import capture
 import deckscreen
+import extras
 import f6calc
 import f6window
 import fmlogic
@@ -48,7 +49,7 @@ IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.34"                  # affichee dans le titre de la fenetre
+VERSION = "1.35"                  # affichee dans le titre de la fenetre
 
 DEFAULT_CONFIG = {
     "host": "localhost", "port": 16834,
@@ -69,6 +70,8 @@ DEFAULT_CONFIG = {
     "modules": {"rank": True, "f6": True, "log": True, "options": True},
     "f6_window": False, "f6_window_geometry": None,   # fenetre Final 6 en images
     "f6_view": {},                # son apparence (clic droit dans la fenetre)
+    "check_updates": True,        # nouvelle version cherchee sur GitHub au lancement
+    "best_duels": {},             # meilleur temps (s) de chaque duel de campagne gagne, par adversaire
 }
 
 
@@ -108,7 +111,7 @@ class Worker(threading.Thread):
             fr = self.app.tracker.framing
             self.app.cfg[self.app.framing_key] = fr.values() if fr.locked else None
             self.app._save_config()
-        if kind not in ("split", "new_run", "save", "undo"):
+        if kind not in ("split", "new_run", "save", "undo", "unsplit"):
             return
         opts = self.app.tracker.options
         if self.app.cfg["livesplit_mode"] == "script":
@@ -123,6 +126,8 @@ class Worker(threading.Thread):
                 bridge.save()
             elif kind == "undo":
                 bridge.load()
+            elif kind == "unsplit":
+                bridge.undo()
             else:
                 # Les cases de FM Speed Tool comptent aussi en mode script (avant, seules les
                 # cases Start/Reset du script decidaient : timer remis a zero en pleine race
@@ -138,6 +143,8 @@ class Worker(threading.Thread):
                 ls.split()
             elif kind == "save":
                 self.ls_saved_index = ls.split_index()
+            elif kind == "unsplit":
+                ls.unsplit()
             elif kind == "undo":
                 idx = ls.split_index()
                 if self.ls_saved_index is not None and idx is not None:
@@ -210,6 +217,12 @@ class App:
         root.minsize(320, 300)
         os.makedirs(APP_DIR, exist_ok=True)
         self.cfg = load_config()
+        self.version = VERSION
+        self.update_tag = self.update_zip = self.update_page = None
+        self.check_window = None
+        self._seen_game = False           # image du jeu deja vue : sa perte est signalee
+        self._lost_since = None
+        self._alert_shown = False
         i18n.set_language(self.cfg.get("language") or i18n.system_language())
         root.title(_("FM Speed Tool v{version} - Forbidden Memories (analyse d'image)", version=VERSION))
         try:
@@ -291,6 +304,8 @@ class App:
         elif self.cfg["livesplit_mode"] == "one":
             self._start_one_server()
         root.protocol("WM_DELETE_WINDOW", self.close)
+        if self.cfg.get("check_updates", True):
+            extras.check_update(VERSION, lambda *a: root.after(0, self._update_found, *a))
         self._tick()
 
     COLUMN_WEIGHTS = {"rank": 2, "f6": 2, "log": 3}
@@ -423,8 +438,24 @@ class App:
     # --- statut + LiveSplit + options ---------------------------------------------
 
     def _build_status(self, page):
-        top = ttk.Frame(page)
-        top.grid(row=0, column=0, columnspan=3, sticky="ew")
+        head = ttk.Frame(page)
+        head.grid(row=0, column=0, columnspan=3, sticky="ew")
+        top = ttk.Frame(head)
+        top.pack(fill="x")
+        # Image du jeu perdue en pleine run : bandeau rouge (rien n'est lu, pas de split).
+        self.alert = tk.Label(head, text="", bg="#c0392b", fg="white", font=("Segoe UI", 11, "bold"),
+                              anchor="w", padx=8, pady=3)
+        # Nouvelle version sur GitHub.
+        self.update_bar = ttk.Frame(head)
+        self.update_text = tk.StringVar()
+        ttk.Label(self.update_bar, textvariable=self.update_text, foreground="#1a5fb4",
+                  font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 8))
+        self.update_btn = ttk.Button(self.update_bar, text=_("Installer"), command=self._install_update)
+        self.update_btn.pack(side="left")
+        ttk.Button(self.update_bar, text=_("Voir les nouveautes"),
+                   command=lambda: extras.open_page(self.update_page or extras.RELEASES_URL)).pack(side="left", padx=4)
+        ttk.Button(self.update_bar, text=_("Plus tard"),
+                   command=self.update_bar.pack_forget).pack(side="left")
         self.status = tk.StringVar()
 
         # Modules affiches : ligne a part, tout en bas (reste visible dans une fenetre etroite).
@@ -443,6 +474,9 @@ class App:
             v.trace_add("write", lambda *_a: self._apply_modules())
             ttk.Checkbutton(shown, text=text, variable=v).pack(side="left", padx=2)
             self.module_vars[key] = v
+        ttk.Button(shown, text=_("Rapport de bug..."), command=self._make_report).pack(side="right", padx=2)
+        ttk.Button(shown, text=_("Verifier avant la run..."), command=self._open_check).pack(side="right", padx=2)
+        ttk.Button(shown, text=_("Annuler le dernier split"), command=self._undo_split).pack(side="right", padx=2)
         # Source du jeu (en haut a droite) : fenetre ePSXe, ou fenetre qui affiche la
         # PS2 (carte d'acquisition, projecteur OBS...).
         self.source = tk.StringVar(value=self.cfg.get("source", "epsxe"))
@@ -520,6 +554,9 @@ class App:
         self.audio_var = tk.BooleanVar(value=self.cfg.get("use_audio", True))
         self.audio_var.trace_add("write", lambda *_a: self._set_audio())
         ttk.Checkbutton(misc, text=_("Son (fusion / equipement)"), variable=self.audio_var).pack(side="left", padx=4)
+        self.update_var = tk.BooleanVar(value=self.cfg.get("check_updates", True))
+        self.update_var.trace_add("write", lambda *_a: self._set_cfg("check_updates", self.update_var.get()))
+        ttk.Checkbutton(misc, text=_("Chercher les mises a jour"), variable=self.update_var).pack(side="left", padx=4)
         # Langue : fichiers lang/<code>.json (voir i18n.py) ; change au redemarrage.
         self.langs = i18n.available()
         names = sorted(self.langs.values())
@@ -656,6 +693,110 @@ class App:
         except OSError:
             self._log(_("LiveSplit One : port {port} deja utilise", port=self.livesplit_one.port))
 
+    def _set_cfg(self, key, value):
+        self.cfg[key] = value
+        self._save_config()
+
+    # --- annulation, verification, rapport, mise a jour ------------------------------
+
+    def _undo_split(self):
+        with self.worker.lock:
+            done = self.tracker.undo_last_split()
+        if not done:
+            self._log(_("Aucun split a annuler dans cette run"))
+            return
+        if self.cfg["livesplit_mode"] == "script" and self.bridge is not None and not self.bridge.script_alive():
+            messagebox.showwarning("LiveSplit", _("Le split est annule dans FM Speed Tool, mais le script "
+                                                  "FMSpeedTool.asl ne repond pas : LiveSplit ne l'annulera pas.\n\n"
+                                                  "Remplacez le script de votre layout par le FMSpeedTool.asl de "
+                                                  "cette version (il gere l'annulation)."))
+
+    def _open_check(self):
+        if self.check_window is not None:
+            self.check_window.win.lift()
+            return
+        extras.CheckWindow(self)
+
+    def _make_report(self):
+        try:
+            png = extras.framing_png(self, viewers.draw_zones)
+            path = extras.make_report(self, APP_DIR, VERSION, png)
+        except OSError as e:
+            messagebox.showerror("FM Speed Tool", _("Rapport impossible : {err}", err=e))
+            return
+        self._log(_("Rapport cree : {path}", path=path))
+        messagebox.showinfo("FM Speed Tool", _("Rapport cree :\n{path}\n\nEnvoyez ce fichier avec la "
+                                               "description du probleme (GitHub, forum ou Discord).", path=path))
+        extras.show_file(path)
+
+    def _update_found(self, tag, zip_url, page):
+        self.update_tag, self.update_zip, self.update_page = tag, zip_url, page
+        self.update_text.set(_("Nouvelle version {tag} disponible", tag=tag))
+        if not (extras.can_self_update() and zip_url):
+            self.update_btn.configure(text=_("Telecharger"))
+        self.update_bar.pack(fill="x", pady=(2, 0))
+        self._log(_("Nouvelle version {tag} disponible", tag=tag))
+
+    def _install_update(self):
+        if not (extras.can_self_update() and self.update_zip):
+            extras.open_page(self.update_page or extras.RELEASES_URL)
+            return
+        if not messagebox.askyesno("FM Speed Tool", _("Installer la version {tag} maintenant ?\n\nFM Speed Tool "
+                                                      "redemarre ensuite. Le script FMSpeedTool.asl a cote de l'exe "
+                                                      "est aussi mis a jour.", tag=self.update_tag)):
+            return
+        self.update_btn.configure(state="disabled")
+        self.update_text.set(_("Telechargement de {tag}...", tag=self.update_tag))
+
+        def progress(f):
+            self.root.after(0, self.update_text.set,
+                            _("Telechargement de {tag}... {pct} %", tag=self.update_tag, pct=int(f * 100)))
+
+        def run():
+            try:
+                extras.install_update(self.update_zip, progress)
+            except Exception as e:        # reseau, disque, antivirus : on le dit, rien ne change
+                self.root.after(0, self._update_failed, str(e))
+                return
+            self.root.after(0, self._update_done)
+        threading.Thread(target=run, daemon=True, name="update-install").start()
+
+    def _update_failed(self, err):
+        self.update_btn.configure(state="normal")
+        self.update_text.set(_("Mise a jour impossible : {err}", err=err))
+        self._log(_("Mise a jour impossible : {err}", err=err))
+
+    def _update_done(self):
+        self._log(_("Version {tag} installee, redemarrage", tag=self.update_tag))
+        self.restart()
+
+    def _check_image(self):
+        """Bandeau rouge si l'image du jeu est perdue alors qu'elle etait lue (pleine run)."""
+        w = self.worker
+        ok = w.window_ok and not w.cap.covered
+        if ok:
+            self._seen_game, self._lost_since = True, None
+        elif self._lost_since is None:
+            self._lost_since = time.monotonic()
+        # 2 s de tolerance : un changement d'ecran du jeu ne fait pas clignoter le bandeau.
+        if ok or not self._seen_game or time.monotonic() - self._lost_since < 2.0:
+            if self._alert_shown:
+                self._alert_shown = False
+                self.alert.pack_forget()
+                self._log(_("Image du jeu retrouvee"))
+            return
+        if w.cap.covered:
+            why = _("fenetre du jeu RECOUVERTE par une autre fenetre")
+        else:
+            why = _("fenetre du jeu introuvable ou reduite")
+        text = "\u26a0 " + _("Image du jeu perdue ({why}) : rien n'est lu, aucun split ne partira.", why=why)
+        if self.alert.cget("text") != text:
+            self.alert.configure(text=text)
+        if not self._alert_shown:
+            self._alert_shown = True
+            self.alert.pack(fill="x", pady=(2, 0))
+            self._log(_("Image du jeu perdue ({why})", why=why))
+
     def _set_option(self, key, value):
         self.tracker.options[key] = value
         self.cfg["options"][key] = value
@@ -698,9 +839,10 @@ class App:
         ttk.Button(stars, text="+", width=2, command=lambda: self._adjust_stars(1)).pack(side="right")
         ttk.Button(stars, text="-", width=2, command=lambda: self._adjust_stars(-1)).pack(side="right")
         ttk.Label(box, text=_("Rang de chaque duel de la run")).pack(anchor="w")
-        cols = ("n", "adv", "mode", "res", "rang")
+        cols = ("n", "adv", "mode", "res", "rang", "temps", "best")
         self.hist = ttk.Treeview(box, columns=cols, show="headings", height=8)
-        for c, title, w in zip(cols, ("#", _("Adversaire"), _("Mode"), _("Resultat"), _("Rang")), (28, 95, 70, 62, 80)):
+        for c, title, w in zip(cols, ("#", _("Adversaire"), _("Mode"), _("Resultat"), _("Rang"), _("Temps"),
+                                      _("Ecart")), (28, 95, 70, 62, 72, 44, 50)):
             self.hist.heading(c, text=title)
             self.hist.column(c, width=w, anchor="w")
         self.hist.pack(fill="both", expand=True)
@@ -734,8 +876,19 @@ class App:
             if not d["free"]:
                 campaign += 1
             opp = d["opponent"] if d["opponent"] != "?" else _("Campagne {n}", n=campaign)
+            t, vs = d.get("time"), ""
+            if t is not None and d["result"] == "Victoire" and not d["free"] and d["opponent"] != "?":
+                # Meilleur temps de ce duel (victoires de campagne, garde d'une run a l'autre).
+                best = self.cfg["best_duels"].get(d["opponent"])
+                if best is None or t < best:
+                    vs = _("record") if best is None else "-" + _fmt_time(best - t)
+                    self.cfg["best_duels"][d["opponent"]] = round(t, 1)
+                    self._save_config()
+                else:
+                    vs = "+" + _fmt_time(t - best)
             self.hist.insert("", 0, values=(i, opp, "Free Duel" if d["free"] else _("Campagne"),
-                                            _(d["result"]), f"{d['rank']} ({d['score']})"))
+                                            _(d["result"]), f"{d['rank']} ({d['score']})",
+                                            _fmt_time(t) if t is not None else "", vs))
         self._hist_shown = len(h)
 
     def _log(self, msg):
@@ -1163,15 +1316,13 @@ class App:
         src = SOURCES.get(self.cfg.get("source"), "ePSXe")
         if fr is not None and not fr.full:
             src += " " + _("(cadrage : ecran titre ou deck)")
-        snd = {"OK": _("son OK"), "silence": _("pas de son du jeu"), "indisponible": _("son indisponible"),
-               "en attente du jeu": _("son en attente")}
-        sound = (snd.get(self.tracker.audio.status, self.tracker.audio.status)
-                 if self.tracker.audio is not None else _("son coupe"))
+        sound = self.sound_text()
         self.status.set(_("{source} : {win} ({fps} img/s)     LiveSplit : {ls}", source=src, win=win,
                           fps=f"{self.worker.fps:.0f}", ls=ls) + f"     {sound}\n"
                         + _("Tour : {turn}     LP  COM {com_lp} / YOU {you_lp}     Cartes  COM {com_deck} / YOU {you_deck}",
                             turn=tr.active or "-", com_lp=val(hud["com_lp"]), you_lp=val(hud["you_lp"]),
                             com_deck=val(hud["com_deck"]), you_deck=val(hud["you_deck"])))
+        self._check_image()
         self._refresh_rank()
         self._refresh_history()
         self._refresh_stars()
@@ -1179,6 +1330,12 @@ class App:
         self._refresh_passwords()
         self._poll_f6()
         self.root.after(200, self._tick)
+
+    def sound_text(self):
+        snd = {"OK": _("son OK"), "silence": _("pas de son du jeu"), "indisponible": _("son indisponible"),
+               "en attente du jeu": _("son en attente")}
+        return (snd.get(self.tracker.audio.status, self.tracker.audio.status)
+                if self.tracker.audio is not None else _("son coupe"))
 
     def _save_config(self):
         try:
@@ -1361,6 +1518,11 @@ class RoutesWindow:
         self.app._select_route(self.name.get())
 
 
+def _fmt_time(seconds):
+    seconds = int(round(seconds))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
 def _crash_log():
     """Erreurs gardees dans %APPDATA%/FMSpeedTool/crash.log (le .exe n'a pas de console) :
     exceptions Python (interface, fils) et plantages du programme (faulthandler)."""
@@ -1413,6 +1575,10 @@ def main():
     multiprocessing.freeze_support()
     _crash_log()
     _wait_previous()
+    # Une seule copie : deux copies ouvertes envoient chaque split deux fois a LiveSplit.
+    if not extras.single_instance():
+        return
+    threading.Thread(target=extras.cleanup_old_exe, daemon=True).start()
     # .exe sans console : stdout/stderr valent None, ce qui casse la barre de
     # progression (tqdm) de la bibliotheque de formules.
     for name in ("stdout", "stderr"):

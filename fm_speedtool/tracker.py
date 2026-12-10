@@ -123,6 +123,7 @@ class Tracker:
         self.next_opponent = ""
         self.portrait = None              # (adversaire, instant) : dernier portrait de campagne vu
         self.free_counted = set()         # All Duelists : adversaires de Free Duel deja battus
+        self.split_log = []               # splits faits : (type, adversaire, compte en All Duelists)
         self.reset_duel()
 
     def reset_duel(self):
@@ -393,7 +394,25 @@ class Tracker:
         self.split_counts[kind] = self.split_counts.get(kind, 0) + 1
         self.last_split = (kind, opponent)
         self.last_split_at = self.last_now
+        last = self.history[-1] if self.history else {}
+        counted = (kind == SPLIT_WIN and opponent in self.free_counted and last.get("free")
+                   and last.get("opponent") == opponent)
+        self.split_log.append((kind, opponent, bool(counted)))
         self.on_event("split", msg)
+
+    def undo_last_split(self):
+        """Bouton "Annuler le dernier split" : le split est retire ici (compteurs, All
+        Duelists) et dans LiveSplit (evenement "unsplit"). False s'il n'y en a pas."""
+        if not self.split_log:
+            return False
+        kind, opponent, counted = self.split_log.pop()
+        self.split_counts[kind] = max(0, self.split_counts.get(kind, 0) - 1)
+        if counted:
+            self.free_counted.discard(opponent)   # DMK / Heishin pourront splitter de nouveau
+        self.last_split, self.last_split_at = None, -1e9
+        who = _(" contre {name}", name=opponent) if opponent else ""
+        self.on_event("unsplit", _("Dernier split annule a la main{who}", who=who))
+        return True
 
     def _reached(self):
         """Splits par type deja faits dans le jeu (ceux encore a ignorer seront refaits)."""
@@ -403,7 +422,8 @@ class Tracker:
         """SAVE COMPLETE! : retient ou en est la run (splits deja faits dans le jeu)."""
         reached = self._reached()
         deck = self.deck.snapshot() if self.deck is not None else None
-        self.save_point = (reached, self.wins, self.losses, self.stars, deck, set(self.free_counted))
+        self.save_point = (reached, self.wins, self.losses, self.stars, deck, set(self.free_counted),
+                           len(self.split_log))
         self.on_event("save", _("Sauvegarde : {n} split(s) faits a ce point", n=sum(reached.values())))
 
     def _load(self):
@@ -413,7 +433,9 @@ class Tracker:
         if self.save_point is None:
             self.on_event("info", _("Chargement : aucune sauvegarde vue pendant cette run, rien a corriger"))
             return
-        reached, self.wins, self.losses, stars, deck, counted = self.save_point
+        reached, self.wins, self.losses, stars, deck, counted, logged = self.save_point
+        if self.options.get("load_mode", "undo") != "skip":
+            del self.split_log[logged:]   # splits annules dans LiveSplit
         # All Duelists : DMK / Heishin battus apres la sauvegarde sont a rebattre.
         self.free_counted = set(counted)
         # Etoiles : celles de la sauvegarde ; un gain encore en attente (victoire juste avant
@@ -583,6 +605,7 @@ class Tracker:
         self.free_duel = self.free_pending
         self.free_pending = False
         self.stars_estimated = 0          # resultats d'un nouveau duel : plus de correction
+        self.duel_started_at = now
         self.opponent = self.next_opponent
         if not self.free_duel and self.portrait and now - self.portrait[1] < PORTRAIT_VALID:
             self.opponent = self.portrait[0]
@@ -625,7 +648,7 @@ class Tracker:
         self.history.append({"opponent": self.opponent or "?", "free": free,
                              "result": {"win": N_("Victoire"), "loss": N_("Defaite")}.get(result, "?"),
                              "rank": fmlogic.band(total), "score": max(0, min(99, total)),
-                             "stats": s})
+                             "stats": s, "time": max(0.0, now - getattr(self, "duel_started_at", now))})
         if result == "win":
             self.wins += 1
             # Etoiles lues sur RESULTS OF DUEL ; s'il n'est pas lu, celles du rang estime.
