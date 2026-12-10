@@ -93,7 +93,8 @@ game: the timer starts. FM Speed Tool's status line shows "LiveSplit: .asl scrip
   also stops the automatic start.
 - The timer resets in the middle of a race: tick **Race mode** in FM Speed Tool (or untick Reset in
   the script).
-- Every win splits twice: another autosplitter is still active (step 8).
+- Every win splits twice: another autosplitter is still active (step 8), or FM Speed Tool is open
+  twice (since v1.35 the tool warns and offers to close the other copy).
 - No split in Free Duel: that is normal, only campaign duels split (unless the All Duelists or
   "Split at end of farm" option is on).
 - To see what the script does: the free DebugView tool (Microsoft) shows its messages
@@ -247,6 +248,27 @@ The Options panel holds the timer and split options, what to do when a save is l
 don't count the replayed duels), the LiveSplit link (script or TCP), the game sound, the language and the useful passwords.
 Your settings go to `%APPDATA%\FMSpeedTool`. If the tool crashes, the `crash.log` file in that
 folder says why: send it with your report.
+
+## Before, during and after a run
+
+- **Check before the run...** (bottom right): one line per item, green when ready: game window,
+  analysed images per second, framing, LiveSplit (with the script, the tool sees that
+  `FMSpeedTool.asl` is really loaded), game sound and version.
+- **Game image lost**: if the game window is covered, minimized or gone for more than 2 seconds
+  during a run, a red banner says so at the top: nothing is read and no split will be sent.
+- **Undo last split** (bottom right): undoes the last split in LiveSplit and in the tool (Duel
+  Master K or Heishin can then split again in All Duelists). With the script, it needs the
+  `FMSpeedTool.asl` of v1.35 or newer.
+- **Only one copy**: FM Speed Tool refuses to run twice (two copies would send every split twice)
+  and offers to close the other one.
+- **Duel times**: the history shows how long each duel took and, for campaign wins, the gap to
+  your best time against that opponent (kept from one run to the next).
+- **Bug report...**: creates a zip on the Desktop with the journal (`journal.log`), the errors
+  (`crash.log`), the settings, the run history and a picture of the framing. Send it with a short
+  description of the problem.
+- **Updates**: at startup the tool checks GitHub for a newer version (can be turned off in the
+  Options). "Install" downloads it, replaces `FMSpeedTool.exe` and the `FMSpeedTool.asl` next to
+  it, then restarts.
 
 ## Source code
 

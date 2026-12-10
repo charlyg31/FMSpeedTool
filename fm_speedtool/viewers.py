@@ -23,6 +23,21 @@ def _photo(img_bgr, size=None):
     return ImageTk.PhotoImage(Image.fromarray(cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)))
 
 
+def draw_zones(img, framing):
+    """Image analysee avec les zones lues dessus (chiffres, panneaux, reperes du duel)."""
+    img = img.copy()
+    for cells in vision.HUD_CELLS.values():
+        for x, y, w, h in cells:
+            cv2.rectangle(img, (x, y), (x + w - 1, y + h - 1), GREEN, 1)
+    for x, y, w, h in (vision.COM_PANEL, vision.YOU_PANEL):
+        cv2.rectangle(img, (x, y), (x + w - 1, y + h - 1), CYAN, 1)
+    if framing is not None:
+        for (x, y), ref in framing.duel_refs:
+            h, w = ref.shape
+            cv2.rectangle(img, (x, y), (x + w - 1, y + h - 1), YELLOW, 1)
+    return img
+
+
 class FramingWindow:
     """Image analysee (640x512, cadrage applique) et zones lues : si elles ne tombent pas
     sur les chiffres et les panneaux, le cadrage est faux."""
@@ -76,18 +91,7 @@ class FramingWindow:
         self.win.destroy()
 
     def _draw(self, img):
-        img = img.copy()
-        for cells in vision.HUD_CELLS.values():
-            for x, y, w, h in cells:
-                cv2.rectangle(img, (x, y), (x + w - 1, y + h - 1), GREEN, 1)
-        for x, y, w, h in (vision.COM_PANEL, vision.YOU_PANEL):
-            cv2.rectangle(img, (x, y), (x + w - 1, y + h - 1), CYAN, 1)
-        fr = self.app.tracker.framing
-        if fr is not None:
-            for (x, y), ref in fr.duel_refs:
-                h, w = ref.shape
-                cv2.rectangle(img, (x, y), (x + w - 1, y + h - 1), YELLOW, 1)
-        return img
+        return draw_zones(img, self.app.tracker.framing)
 
     def _tick(self):
         if not self.win.winfo_exists():

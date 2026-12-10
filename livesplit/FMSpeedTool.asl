@@ -29,6 +29,8 @@ startup
     vars.kind = 0;
     vars.saveCount = 0;
     vars.loadCount = 0;
+    vars.undoCount = 0;
+    vars.beat = 0;
     vars.savedIndex = -1;      // split index at the last in-game save (SAVE COMPLETE!)
     vars.lastError = "";
 
@@ -38,7 +40,17 @@ startup
         try
         {
             var mmf = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting("FMSpeedTool_LiveSplit");
-            var view = mmf.CreateViewAccessor(0, 64, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
+            System.IO.MemoryMappedFiles.MemoryMappedViewAccessor view;
+            try
+            {
+                // Version 3 : 72 octets, le script y ecrit son battement (FM Speed Tool voit
+                // qu'il est charge) ; avant : 64 octets en lecture seule.
+                view = mmf.CreateViewAccessor(0, 72, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.ReadWrite);
+            }
+            catch
+            {
+                view = mmf.CreateViewAccessor(0, 64, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
+            }
             if (view.ReadInt32(0) != 0x54534D46) { view.Dispose(); mmf.Dispose(); return false; }
             vars.mmf = mmf;
             vars.view = view;
@@ -49,6 +61,7 @@ startup
             bool v2 = view.ReadInt32(4) >= 2;
             vars.saveCount = v2 ? view.ReadInt32(56) : 0;
             vars.loadCount = v2 ? view.ReadInt32(60) : 0;
+            vars.undoCount = (view.ReadInt32(4) >= 3 && view.CanWrite) ? view.ReadInt32(64) : 0;
             print("[FMSpeedTool] connected to FMSpeedTool.exe");
             vars.lastError = "";
             return true;
@@ -112,6 +125,19 @@ update
         }
         vars.saveCount = saves;
         vars.loadCount = loads;
+        if (vars.view.ReadInt32(4) >= 3 && vars.view.CanWrite)
+        {
+            // Bouton "Annuler le dernier split" de FM Speed Tool.
+            int undos = vars.view.ReadInt32(64);
+            if (undos != vars.undoCount && timer.CurrentPhase != TimerPhase.NotRunning && timer.CurrentSplitIndex > 0)
+            {
+                new TimerModel { CurrentState = timer }.UndoSplit();
+                print("[FMSpeedTool] last split undone");
+            }
+            vars.undoCount = undos;
+            vars.beat = (vars.beat + 1) & 0x7FFFFFFF;
+            vars.view.Write(68, (int)vars.beat);      // FM Speed Tool : script charge
+        }
     }
     catch
     {

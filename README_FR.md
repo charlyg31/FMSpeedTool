@@ -93,7 +93,8 @@ appuie sur NEW GAME dans le jeu : le timer démarre. La ligne d'état de FM Spee
   Le mode race empêche aussi le départ automatique.
 - Le timer se remet à zéro pendant une race : coche **Mode race** dans FM Speed Tool (ou décoche
   Reset dans le script).
-- Chaque victoire splitte deux fois : un autre autosplitter est encore actif (étape 8).
+- Chaque victoire splitte deux fois : un autre autosplitter est encore actif (étape 8), ou FM Speed
+  Tool est ouvert deux fois (depuis la v1.35, il prévient et propose de fermer l'autre copie).
 - Aucun split en Free Duel : c'est normal, seuls les duels de campagne splittent (sauf option
   All Duelists ou « Split fin de farm »).
 - Pour voir ce que fait le script : l'outil gratuit DebugView (Microsoft) affiche ses messages
@@ -253,6 +254,27 @@ Le panneau Options regroupe le timer, les splits, le choix au LOAD d'une save (a
 pas compter les duels rejoués), la liaison LiveSplit (script ou TCP), le son du jeu, la langue et les mots de passe utiles.
 Tes réglages vont dans `%APPDATA%\FMSpeedTool`. Si le logiciel plante, le fichier `crash.log` de ce
 dossier dit pourquoi : envoie-le avec ton retour.
+
+## Avant, pendant et après une run
+
+- **Vérifier avant la run...** (en bas à droite) : une ligne par point, en vert quand c'est prêt :
+  fenêtre du jeu, images analysées par seconde, cadrage, LiveSplit (avec le script, le logiciel voit
+  que `FMSpeedTool.asl` est vraiment chargé), son du jeu et version.
+- **Image du jeu perdue** : si la fenêtre du jeu est recouverte, réduite ou introuvable plus de
+  2 secondes pendant une run, un bandeau rouge le dit en haut : rien n'est lu, aucun split ne part.
+- **Annuler le dernier split** (en bas à droite) : annule le dernier split dans LiveSplit et dans le
+  logiciel (Duel Master K ou Heishin peuvent alors resplitter en All Duelists). Avec le script, il
+  faut le `FMSpeedTool.asl` de la v1.35 ou plus récent.
+- **Une seule copie** : FM Speed Tool refuse d'être ouvert deux fois (deux copies enverraient chaque
+  split deux fois) et propose de fermer l'autre.
+- **Temps des duels** : l'historique montre la durée de chaque duel et, pour les victoires de
+  campagne, l'écart avec ton meilleur temps contre cet adversaire (gardé d'une run à l'autre).
+- **Rapport de bug...** : crée un zip sur le Bureau avec le journal (`journal.log`), les erreurs
+  (`crash.log`), les réglages, l'historique de la run et une image du cadrage. Envoie-le avec une
+  courte description du problème.
+- **Mises à jour** : au lancement, le logiciel regarde sur GitHub s'il existe une version plus
+  récente (désactivable dans les Options). « Installer » la télécharge, remplace `FMSpeedTool.exe`
+  et le `FMSpeedTool.asl` à côté, puis redémarre.
 
 ## Code source
 
