@@ -55,6 +55,9 @@ PLACE_CANCEL = 1.0       # choix de la case annule : l'ecran d'orientation revie
 SPLIT_WIN, SPLIT_FIRST_LOSS, SPLIT_FARM, SPLIT_OTHER = 1, 2, 3, 4
 # All Duelists : adversaires battus en Free Duel dans la route (1re victoire = split)
 ALL_DUELISTS_FREE = ("Duel Master K", "Heishin")
+FREE_ONLY = ("Duel Master K",)   # adversaires qui n'existent qu'en Free Duel
+SAME_SPLIT_GAP = 60.0
+UNKNOWN_WIN_WAIT = 15.0          # victoire sans adversaire connu : Free Duel rate ? on attend            # deux victoires contre le meme adversaire : jamais si vite
 
 
 class Tracker:
@@ -79,6 +82,7 @@ class Tracker:
         self.star_reader = starchips.TotalReader(os.path.join(base, "assets"))
         self.star_read = None             # (total lu sur l'ecran PASSWORD, depuis quand)
         self.last_split = (SPLIT_OTHER, "")
+        self.last_split_at = -1e9
         self.area = vision.GameArea()     # zone de jeu dans la fenetre (bandes noires)
         self.on_password_screen = False   # ecran PASSWORD du jeu affiche
         self.last_frame = None
@@ -214,14 +218,7 @@ class Tracker:
         if self._edge("name_entry", "new_run" in matches, now) and now - self.last_new_run > NAME_ENTRY_GRACE:
             self._new_run(now, _("ecran du nom"))
         if self._edge("free_duel", "free_duel" in matches, now):
-            if self.in_duel:
-                # Ecran de choix du Free Duel : le duel d'avant est forcement fini, meme si le
-                # HUD revient moins de DUEL_GONE_SECONDS apres (resultats passes vite, Free Duel
-                # relance aussitot : stats du duel d'avant gardees, rapporte par Aetienne).
-                self._end_duel(self.decided, now)
-            if not self.free_pending:
-                self.on_event("info", _("Ecran Free Duel : prochain duel en Free Duel"))
-            self.free_pending = True
+            self._free_duel_screen(now)
         # Apres un duel, le portrait du vaincu revient dans le dialogue : on
         # l'ignore 20 s (sauf sur l'ecran Free Duel, ou le nom choisi compte).
         after_duel = now - self.duel_ended_at < POST_DUEL_IGNORE
@@ -241,7 +238,7 @@ class Tracker:
         if name is not None:
             if name != self.next_opponent:
                 self.next_opponent = name
-                self.on_event("info", _("Adversaire choisi : {name}", name=name))
+                self.on_event("info", _("Curseur sur : {name} (pas encore lance)", name=name))
         for a in STAT_ACTIONS:
             if self._edge(f"stat_{a}", a in matches, now) and self.in_duel:
                 self.stats[a] += 1
@@ -296,11 +293,7 @@ class Tracker:
                 # descend, le 0 n'est jamais affiche. Le resultat vient alors de
                 # RESULTS OF DUEL (WINNER YOU/COM), ~12 s apres.
                 self._end_duel(self.decided, now)
-        # Le split part a l'apparition de l'ecran RESULTS OF DUEL (comme a la main).
-        if self.pending_split and ("results" in matches or now > self.pending_split[1]):
-            msg, _t, kind, opponent = self.pending_split
-            self._split(kind, msg, opponent)
-            self.pending_split = None
+        self._fire_pending("results" in matches, now)
         # Fin de farm : retour au menu du jeu apres au moins une victoire en Free Duel.
         if self._edge("game_menu", "game_menu" in matches, now):
             self.free_pending = False     # on a quitte l'ecran Free Duel
@@ -309,6 +302,34 @@ class Tracker:
                 self.free_wins = 0
                 if self.options["split_farm_v2"]:
                     self._split(SPLIT_FARM, _("Fin du farm (retour au menu)"))
+
+    def _free_duel_screen(self, now):
+        """Apparition de l'ecran de choix du Free Duel."""
+        if self.in_duel:
+            # Le duel d'avant est forcement fini, meme si le HUD revient moins de
+            # DUEL_GONE_SECONDS apres (resultats passes vite, Free Duel relance aussitot :
+            # stats du duel d'avant gardees, rapporte par Aetienne).
+            self._end_duel(self.decided, now)
+        if not self.free_pending:
+            self.on_event("info", _("Ecran Free Duel : prochain duel en Free Duel"))
+        self.free_pending = True
+        if self._unknown_win():
+            # Victoire dont le debut n'a pas ete vu (logiciel lance ou fenetre retrouvee en
+            # plein duel) suivie de l'ecran Free Duel : c'etait un Free Duel (DMK...).
+            self.pending_split = None
+            self.on_event("info", _("Retour a l'ecran Free Duel : la victoire etait un Free Duel, pas de split"))
+
+    def _fire_pending(self, results, now):
+        """Le split part a l'apparition de RESULTS OF DUEL (comme a la main), ou au bout du
+        delai ; contre un adversaire inconnu, seulement au bout du delai."""
+        if self.pending_split and ((results and not self._unknown_win()) or now > self.pending_split[1]):
+            msg, _t, kind, opponent = self.pending_split
+            self.pending_split = None
+            self._split(kind, msg, opponent)
+
+    def _unknown_win(self):
+        """Split de victoire en attente contre un adversaire inconnu."""
+        return bool(self.pending_split) and self.pending_split[2] == SPLIT_WIN and not self.pending_split[3]
 
     def _spoils(self, img, matches, now):
         """Etoiles gagnees : icones a droite de SPOILS sur RESULTS OF DUEL (1 en rang D a 5 en S).
@@ -364,8 +385,14 @@ class Tracker:
             self.on_event("info", _("{msg} : ignore (deja fait avant le chargement, encore {n})",
                                     msg=msg, n=sum(self.skip_splits.values())))
             return
+        if (kind == SPLIT_WIN and opponent and self.last_split == (kind, opponent)
+                and self.last_now - self.last_split_at < SAME_SPLIT_GAP):
+            # Meme victoire signalee deux fois (duel relance aussitot) : un seul split.
+            self.on_event("info", _("{msg} : deja fait, ignore", msg=msg))
+            return
         self.split_counts[kind] = self.split_counts.get(kind, 0) + 1
         self.last_split = (kind, opponent)
+        self.last_split_at = self.last_now
         self.on_event("split", msg)
 
     def _reached(self):
@@ -376,7 +403,7 @@ class Tracker:
         """SAVE COMPLETE! : retient ou en est la run (splits deja faits dans le jeu)."""
         reached = self._reached()
         deck = self.deck.snapshot() if self.deck is not None else None
-        self.save_point = (reached, self.wins, self.losses, self.stars, deck)
+        self.save_point = (reached, self.wins, self.losses, self.stars, deck, set(self.free_counted))
         self.on_event("save", _("Sauvegarde : {n} split(s) faits a ce point", n=sum(reached.values())))
 
     def _load(self):
@@ -386,7 +413,9 @@ class Tracker:
         if self.save_point is None:
             self.on_event("info", _("Chargement : aucune sauvegarde vue pendant cette run, rien a corriger"))
             return
-        reached, self.wins, self.losses, stars, deck = self.save_point
+        reached, self.wins, self.losses, stars, deck, counted = self.save_point
+        # All Duelists : DMK / Heishin battus apres la sauvegarde sont a rebattre.
+        self.free_counted = set(counted)
         # Etoiles : celles de la sauvegarde ; un gain encore en attente (victoire juste avant
         # le chargement) ne doit pas s'y ajouter ensuite.
         self.stars_pending, self.spoils, self.stars_estimated = None, 0, 0
@@ -558,6 +587,10 @@ class Tracker:
         if not self.free_duel and self.portrait and now - self.portrait[1] < PORTRAIT_VALID:
             self.opponent = self.portrait[0]
         self.opponent = opponents.display_name(self.opponent)
+        if self.opponent in FREE_ONLY and not self.free_duel:
+            # Duel Master K n'existe qu'en Free Duel (ecran Free Duel manque) : sinon chaque
+            # victoire contre lui splittait comme une victoire de campagne.
+            self.free_duel = True
         self.next_opponent = ""
         self.portrait = None
         self.active = vision.active_player(img)
@@ -609,7 +642,10 @@ class Tracker:
                 self.on_event("info", _("Victoire en Free Duel{who} - {summary}", who=who, summary=summary))
             else:
                 self.on_event("info", _("Victoire{who} - {summary}", who=who, summary=summary))
-                self.pending_split = (_("Split : victoire{who}", who=who), now + 10, SPLIT_WIN, self.opponent)
+                # Adversaire inconnu : debut du duel pas vu, peut-etre un Free Duel ; le split
+                # attend de voir si l'ecran Free Duel revient (sans attendre RESULTS OF DUEL).
+                wait = 10 if self.opponent else UNKNOWN_WIN_WAIT
+                self.pending_split = (_("Split : victoire{who}", who=who), now + wait, SPLIT_WIN, self.opponent)
         elif result == "loss":
             # Seule la 1re defaite de campagne (Heishin 1) compte : une defaite en Free
             # Duel ne la decale pas, et les suivantes (mort puis rechargement) ne

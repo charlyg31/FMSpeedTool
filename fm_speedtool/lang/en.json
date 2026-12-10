@@ -151,7 +151,7 @@
   "Cadrage trouve (decalage {dx:+.0f} / {dy:+.0f}, echelle {sx:.3f} / {sy:.3f})": "Framing found (offset {dx:+.0f} / {dy:+.0f}, scale {sx:.3f} / {sy:.3f})",
   "ecran du nom": "name screen",
   "Ecran Free Duel : prochain duel en Free Duel": "Free Duel screen: next duel is a Free Duel",
-  "Adversaire choisi : {name}": "Opponent chosen: {name}",
+  "Curseur sur : {name} (pas encore lance)": "Cursor on: {name} (not started yet)",
   "Split ({name})": "Split ({name})",
   "Deck : ajout de {name}": "Deck: added {name}",
   "Deck : retrait de {name}": "Deck: removed {name}",
@@ -230,5 +230,7 @@
   "reglage a la main": "set by hand",
   "Vert : chiffres lus (LP, cartes). Jaune : reperes du duel (FIELD, COM / YOU). Ils doivent tomber pile dessus pendant un duel.": "Green: digits read (LP, cards). Yellow: duel markers (FIELD, COM / YOU). They must sit right on them during a duel.",
   "fin de duel, rang estime corrige": "end of duel, estimated rank corrected"
- }
+ },
+  "Retour a l'ecran Free Duel : la victoire etait un Free Duel, pas de split": "Back to the Free Duel screen: that win was a Free Duel, no split",
+  "{msg} : deja fait, ignore": "{msg}: already done, ignored"
 }

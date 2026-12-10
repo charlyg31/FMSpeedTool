@@ -6,9 +6,12 @@ Speedrun tool for Yu-Gi-Oh! Forbidden Memories (US, 15 Card Mod) on ePSXe.
 **Everything comes from analysing the image of the ePSXe window: no memory reading, no input sent
 to the game, nothing modified in the game or the emulator.** Everything is shown on a single page.
 
+<img src="docs/images/main_en.png" alt="Main window during a duel">
+
 ## Running it
 
-- Download `FMSpeedTool.exe` and `FMSpeedTool.asl` from the Releases page, or run `python fm_speedtool\app.py`.
+- Download the zip of the latest version (GitHub Releases page), unzip it into a folder (for
+  example `C:\FMSpeedTool`) and run `FMSpeedTool.exe`. Or run `python fm_speedtool\app.py`.
 - **Game: ePSXe, DuckStation or PS2** (top right). The emulator is found by its program (not by its
   window title); with DuckStation only the game picture is read (no menus or bars).
 - The game window must stay **visible and not covered**. If it is covered, the status line says so
@@ -21,14 +24,18 @@ to the game, nothing modified in the game or the emulator.** Everything is shown
   title screen (NEW GAME / LOAD...) or the game menu (CAMPAIGN / BUILD DECK...), the tool finds the
   logo, the copyright and the hieroglyphs and corrects the picture by itself ("Framing found" in the
   log); the deck screen is used too (ORDER and DECK words, bottom of the list). The setting is kept and
-  watched: if it changes, the framing follows. Until it is done, the status line shows "framing: title
-  screen or deck". "Recalibrate" searches again.
-- **LiveSplit with the script (recommended)**: copy `FMSpeedTool.asl` (shipped with the .exe) to the
-  LiveSplit folder, then right click > Edit Layout… > (+) > Control > **Scriptable Auto Splitter** >
-  Script Path: `FMSpeedTool.asl`. Tick Start / Split / Reset and, in the script settings, the splits
-  you want (wins, first loss…). Pick "Script FMSpeedTool.asl" in the Options panel. The script
-  does not read the game memory: it only reads what FMSpeedTool.exe publishes, so the tool must run
-  during the run. Remove any other autosplitter from the layout so you don't split twice.
+  watched: if it changes, the framing follows. During duels it is also recalibrated on the FIELD box
+  and the COM / YOU labels. Until it is done, the status line shows "framing: title screen or deck".
+  "Recalibrate" searches again.
+- **Framing window** ("Framing..." button): shows the analysed picture with the areas the tool reads.
+  In a duel, the green boxes must sit right on the LP digits and the yellow ones on FIELD and
+  COM / YOU. If not, correct it with the arrows (left / right, up / down, width, height) and tick
+  "Keep my setting" so the tool leaves it alone.
+
+  <img src="docs/images/framing_en.png" alt="Framing window" width="330">
+
+- **LiveSplit with the `FMSpeedTool.asl` script (recommended)**: see
+  [LiveSplit: installing the script](#livesplit-installing-the-fmspeedtoolasl-script) just below.
 - **LiveSplit over TCP (fallback)**: right click > Control > Start TCP Server, pick "TCP" in the
   Options panel, then "Connect LiveSplit".
 - **LiveSplit One** (web at one.livesplit.org or desktop; works on Linux and Mac too): pick
@@ -38,13 +45,71 @@ to the game, nothing modified in the game or the emulator.** Everything is shown
   one.livesplit.org may "access other apps and services on this device": click Allow (in Chrome,
   then click Connect once more). Close the LiveSplit One settings during the run: it refuses
   commands while they are open.
+- **Race mode** (Options panel): the tool no longer sends any reset or start to LiveSplit; you
+  start and reset the timer yourself. Splits stay automatic.
+
+## LiveSplit: installing the FMSpeedTool.asl script
+
+The script is the most reliable link with LiveSplit (Windows). It does not read the game memory:
+it only reads what FM Speed Tool publishes (start, splits, reset). FM Speed Tool must therefore
+run during the run.
+
+**Setup (once)**
+
+1. Unzip FM Speed Tool: `FMSpeedTool.asl` sits next to `FMSpeedTool.exe`. You can leave it there.
+   **Don't rename `FMSpeedTool.exe`**: the script recognises the tool by that name (a
+   `FMSpeedTool (1).exe`, made by a second download, is not seen).
+2. In LiveSplit, set up your splits (right click > Edit Splits…): one segment per automatic split,
+   that is one per campaign win, plus one for the first loss against Heishin if you keep that split.
+3. Right click LiveSplit > **Edit Layout…** > **+** button > **Control** > **Scriptable Auto Splitter**.
+
+   <img src="docs/images/asl_1_add.png" alt="Edit Layout > + > Control > Scriptable Auto Splitter" width="520">
+
+4. Still in the layout editor, select the "Scriptable Auto Splitter" line and click **Layout Settings**
+   (or double-click it). In the **Scriptable Auto Splitter** tab, click **Browse…** next to
+   *Script Path* and pick `FMSpeedTool.asl`.
+5. Tick **Start**, **Split** and **Reset**. Below (*Advanced*), choose the splits:
+   - *Split on win (campaign)*: on every campaign win (on);
+   - *Split on first loss (Heishin 1)*: on the forced loss against Heishin (on);
+   - *Split at end of farm (back to menu)*: when leaving Free Duel (off).
+
+   <img src="docs/images/asl_settings.png" alt="Layout Settings > Scriptable Auto Splitter" width="460">
+
+6. **OK**, then right click > **Save Layout**: otherwise the script is gone the next time LiveSplit starts.
+
+   <img src="docs/images/asl_save.png" alt="Save Layout" width="170">
+
+7. In FM Speed Tool, **Options** panel > LiveSplit: **Script FMSpeedTool.asl** (the default).
+8. If you had turned on another autosplitter for Forbidden Memories (*Activate* button in Edit Splits,
+   or another Scriptable Auto Splitter in the layout), turn it off or remove it: otherwise every
+   split counts twice.
+
+**Checking it works**: start LiveSplit and FM Speed Tool (in any order), then press NEW GAME in the
+game: the timer starts. FM Speed Tool's status line shows "LiveSplit: .asl script".
+
+**If nothing happens**
+- The timer does not start: check that `FMSpeedTool.exe` was not renamed, that Start is ticked in
+  the script and that "Script FMSpeedTool.asl" is chosen in FM Speed Tool's Options. Race mode
+  also stops the automatic start.
+- The timer resets in the middle of a race: tick **Race mode** in FM Speed Tool (or untick Reset in
+  the script).
+- Every win splits twice: another autosplitter is still active (step 8).
+- No split in Free Duel: that is normal, only campaign duels split (unless the All Duelists or
+  "Split at end of farm" option is on).
+- To see what the script does: the free DebugView tool (Microsoft) shows its messages
+  "[FMSpeedTool] connected to FMSpeedTool.exe" or "waiting for FMSpeedTool.exe".
+
+No Windows, or no script possible? Use **LiveSplit One** (see above).
 
 ## Playing on PS2 (capture card)
 
-At the top right, pick **Game: PS2** (the tool restarts), then in **Window** the window that shows
-the game: for example an OBS windowed projector of your capture card source (right click the
-source > Windowed Projector). This window must stay visible and show only the game, with no
-overlay on top.
+At the top right, pick **Game: PS2**: a list of the open windows appears, with a preview of the
+selected one. Pick the window that shows the game, for example an OBS windowed projector of your
+capture card source (right click the source > Windowed Projector), then "Use this window" (the tool
+restarts). The "Choose..." button changes it later. This window must stay visible and show only
+the game, with no overlay on top.
+
+<img src="docs/images/ps2_window_en.png" alt="PS2 window choice" width="560">
 - **Automatic framing**: on the title menu (NEW GAME / LOAD...) or on the first duel, the tool
   sets the full framing (width and height) of your capture setup by itself, like for ePSXe
   ("Framing found" in the log). It is kept;
@@ -54,6 +119,10 @@ overlay on top.
   first duel, 60 fps live, exact rank on 18/27 duels (the others one letter off).
 
 ## Automatic
+
+Routes window ("..." button next to the route):
+
+<img src="docs/images/routes_en.png" alt="Routes" width="600">
 
 | Feature | Image signal |
 |---|---|
@@ -65,7 +134,7 @@ overlay on top.
 | Save loaded | SAVE COMPLETE! remembers how many splits are done, the deck read and the star chip total; LOAD COMPLETE! (after a death, for example) brings the run back to that save, deck and star chips included. Option 1 (default): undo in LiveSplit the splits made since the save. Option 2: don't count the splits of the replayed duels |
 | Opponent | All 39 opponents: name written on the Free Duel screen (read letter by letter), or portrait of the dialogue just before a campaign duel. Checked on two All Duelists runs (YouTube and Twitch, two players): every duel gets the right opponent |
 | All Duelists | Option "All Duelists (DMK + Heishin in Free Duel)" (off by default): the first Free Duel win against Duel Master K and the first one against Heishin (Heishin 1, lost in the campaign) split like campaign wins instead of being farm duels |
-| A-TEC target | Selected automatically against Pegasus |
+| Rank target | Given by the chosen route (next to the target): Any% (A-TEC against Pegasus), All Duelists (A-TEC against every opponent in Free Duel) or your own routes. The "..." button sets the target rank against each opponent, in the campaign and in Free Duel |
 
 ### Live duel stats
 
@@ -117,6 +186,8 @@ result as a slow read.
 Types and ATK come from the YGO-FM-FusionCalc database.
 
 ## Final 6
+
+<img src="docs/images/final6_en.png" alt="Final 6 window" width="620">
 
 The useful cards are filled from the deck read ("Read the deck automatically" box), or by hand: the
 win % against each opponent and for the whole Final 6 is recomputed live, using the formulas of
@@ -174,7 +245,8 @@ Shipped language files are in `fm_speedtool/lang`.
 
 The Options panel holds the timer and split options, what to do when a save is loaded (undo or
 don't count the replayed duels), the LiveSplit link (script or TCP), the game sound, the language and the useful passwords.
-Your settings go to `%APPDATA%\FMSpeedTool`.
+Your settings go to `%APPDATA%\FMSpeedTool`. If the tool crashes, the `crash.log` file in that
+folder says why: send it with your report.
 
 ## Source code
 
