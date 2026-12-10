@@ -290,6 +290,7 @@
   "Serveur TCP connecte.": "TCP server connected.",
   "TCP deconnecte : clic droit > Control > Start TCP Server, puis Connecter LiveSplit.": "TCP disconnected: right click > Control > Start TCP Server, then Connect LiveSplit.",
   "Dernier split annule a la main{who}": "Last split undone by hand{who}",
-  "Ecart": "Diff"
+  "Ecart": "Diff",
+  "Zone de jeu : {w}x{h} dans une image de {fw}x{fh}": "Game area: {w}x{h} in a {fw}x{fh} image"
  }
 }

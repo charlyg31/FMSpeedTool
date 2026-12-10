@@ -290,6 +290,7 @@
   "Serveur TCP connecte.": "",
   "TCP deconnecte : clic droit > Control > Start TCP Server, puis Connecter LiveSplit.": "",
   "Dernier split annule a la main{who}": "",
-  "Ecart": ""
+  "Ecart": "",
+  "Zone de jeu : {w}x{h} dans une image de {fw}x{fh}": ""
  }
 }
