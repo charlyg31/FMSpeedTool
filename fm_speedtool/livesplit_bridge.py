@@ -34,12 +34,22 @@ class Bridge:
         self.counts = [0, 0, 0]          # departs, splits, resets
         self.saves = self.loads = self.undos = 0
         self.script_beat, self.script_seen = 0, 0.0
+        # Zone deja ouverte par le script (logiciel relance pendant que LiveSplit tourne) :
+        # on reprend ses compteurs. Les remettre a 0 faisait changer chaque compteur sous les
+        # yeux du script : LiveSplit partait (ou se remettait a zero, ou splittait) tout seul.
+        if struct.unpack("<i", self.mem[0:4])[0] == MAGIC:
+            self.counts = list(struct.unpack("<iii", self.mem[12:24]))
+            if struct.unpack("<i", self.mem[4:8])[0] >= 2:
+                self.saves, self.loads = struct.unpack("<ii", self.mem[56:64])
+            if struct.unpack("<i", self.mem[4:8])[0] >= 3:
+                self.undos = struct.unpack("<i", self.mem[64:68])[0]
         self._write_header()
 
     def _write_header(self):
         self.mem.seek(0)
-        self.mem.write(struct.pack("<iiiiiii", MAGIC, VERSION, self.heartbeat, *self.counts, 0))
-        self.mem[56:72] = struct.pack("<iiii", 0, 0, 0, 0)
+        self.mem.write(struct.pack("<iiiiiii", MAGIC, VERSION, self.heartbeat, *self.counts,
+                                   struct.unpack("<i", self.mem[24:28])[0]))
+        self.mem[56:68] = struct.pack("<iii", self.saves, self.loads, self.undos)
 
     def beat(self):
         self.heartbeat = (self.heartbeat + 1) & 0x7FFFFFFF
