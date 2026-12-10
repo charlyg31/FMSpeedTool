@@ -151,7 +151,7 @@
   "Cadrage trouve (decalage {dx:+.0f} / {dy:+.0f}, echelle {sx:.3f} / {sy:.3f})": "",
   "ecran du nom": "",
   "Ecran Free Duel : prochain duel en Free Duel": "",
-  "Adversaire choisi : {name}": "",
+  "Curseur sur : {name} (pas encore lance)": "",
   "Split ({name})": "",
   "Deck : ajout de {name}": "",
   "Deck : retrait de {name}": "",
@@ -230,5 +230,7 @@
   "reglage a la main": "",
   "Vert : chiffres lus (LP, cartes). Jaune : reperes du duel (FIELD, COM / YOU). Ils doivent tomber pile dessus pendant un duel.": "",
   "fin de duel, rang estime corrige": ""
- }
+ },
+  "Retour a l'ecran Free Duel : la victoire etait un Free Duel, pas de split": "",
+  "{msg} : deja fait, ignore": ""
 }

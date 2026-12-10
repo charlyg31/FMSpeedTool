@@ -28,6 +28,7 @@ class FramingWindow:
     sur les chiffres et les panneaux, le cadrage est faux."""
 
     STEP_PX, STEP_SCALE = 1.0, 0.002
+    PERIOD_MS = 15                    # apercu au rythme du jeu (~3 ms par image, hors analyse)
 
     def __init__(self, app):
         self.app = app
@@ -60,7 +61,13 @@ class FramingWindow:
         ttk.Checkbutton(box, text=_("Garder mon reglage (pas de recalage automatique)"), variable=self.manual,
                         command=self._set_manual).grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Button(box, text=_("Recaler automatiquement"), command=self._auto).grid(row=1, column=3, pady=(6, 0))
-        self.photo = None
+        # Une seule image Tk, remplie a chaque nouvelle image du jeu (bien plus rapide que
+        # d'en recreer une) ; les zones sont dessinees une fois, puis posees par masque.
+        self.photo = ImageTk.PhotoImage(Image.new("RGB", (vision.W, vision.H)))
+        self.canvas.configure(image=self.photo)
+        self.overlay = self._draw(np.zeros((vision.H, vision.W, 3), np.uint8))
+        self.mask = self.overlay.any(axis=2)
+        self.shown = None
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self._tick()
 
@@ -88,17 +95,29 @@ class FramingWindow:
         tr = self.app.tracker
         img = tr.last_frame
         if img is None or not self.app.worker.window_ok:
-            img = np.zeros((vision.H, vision.W, 3), np.uint8)
-            cv2.putText(img, _("Aucune image du jeu"), (180, 256), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (200, 200, 200), 2)
-        self.photo = _photo(self._draw(img))
-        self.canvas.configure(image=self.photo)
+            if self.shown is not False:
+                img = np.zeros((vision.H, vision.W, 3), np.uint8)
+                cv2.putText(img, _("Aucune image du jeu"), (180, 256), cv2.FONT_HERSHEY_SIMPLEX, 0.8,
+                            (200, 200, 200), 2)
+                self._show(img)
+                self.shown = False
+        elif img is not self.shown and img.shape[:2] == self.mask.shape:
+            self._show(img)               # seulement une image neuve
+            self.shown = img
         fr = tr.framing
         if fr is not None:
             src = {"full": _("ecran titre / deck"), "duel": _("ecran de duel"), "panel": _("panneau LP"),
                    "manual": _("reglage a la main")}.get(fr.source, _("enregistre") if fr.locked else _("pas encore cale"))
-            self.info.set(_("Decalage {dx:+.1f} / {dy:+.1f} px   Echelle {sx:.3f} / {sy:.3f}   ({src})",
-                            dx=fr.dx, dy=fr.dy, sx=fr.sx, sy=fr.sy, src=src))
-        self.win.after(250, self._tick)
+            text = _("Decalage {dx:+.1f} / {dy:+.1f} px   Echelle {sx:.3f} / {sy:.3f}   ({src})",
+                     dx=fr.dx, dy=fr.dy, sx=fr.sx, sy=fr.sy, src=src)
+            if text != self.info.get():
+                self.info.set(text)
+        self.win.after(self.PERIOD_MS, self._tick)
+
+    def _show(self, img):
+        out = img.copy()
+        out[self.mask] = self.overlay[self.mask]
+        self.photo.paste(Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB)))
 
     def _nudge(self, key, sign):
         fr = self.app.tracker.framing

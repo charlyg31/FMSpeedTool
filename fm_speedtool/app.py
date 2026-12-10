@@ -46,7 +46,7 @@ IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.33"                  # affichee dans le titre de la fenetre
+VERSION = "1.34"                  # affichee dans le titre de la fenetre
 
 DEFAULT_CONFIG = {
     "host": "localhost", "port": 16834,
@@ -737,6 +737,15 @@ class App:
     def _log(self, msg):
         self.log.insert(0, time.strftime("%H:%M:%S ") + msg)
         self.log.delete(300, "end")
+        # Journal garde aussi dans %APPDATA%\FMSpeedTool\journal.log (pour un retour de bug).
+        try:
+            path = os.path.join(APP_DIR, "journal.log")
+            if os.path.exists(path) and os.path.getsize(path) > 2_000_000:
+                os.replace(path, path + ".old")
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+        except OSError:
+            pass
 
     # --- rang ------------------------------------------------------------------------
 
