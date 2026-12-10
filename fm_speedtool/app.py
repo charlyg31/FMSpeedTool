@@ -47,7 +47,7 @@ IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.35"                  # affichee dans le titre de la fenetre
+VERSION = "1.36"                  # affichee dans le titre de la fenetre
 
 DEFAULT_CONFIG = {
     "host": "localhost", "port": 16834,

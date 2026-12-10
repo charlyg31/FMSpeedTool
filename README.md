@@ -19,6 +19,9 @@ to the game, nothing modified in the game or the emulator.** Everything is shown
   over: window, black bars and framing.
 - **Any ePSXe window size works** (tested from 640×480 to 1280×1024): the image is scaled to
   640×512, and black bars around the game (kept aspect ratio) are detected and removed.
+- **DuckStation image formats**: Auto (4:3), 5:4, 3:2, 16:10, 16:9 and 2:1 are recognised, windowed or
+  full screen, with DuckStation's messages and "Show Settings" text in the corners. With
+  "Crop: None", show the title screen or the deck once so the tool adjusts the framing.
 - **Automatic framing**: if your ePSXe settings shift, stretch or zoom the picture a little
   (resolution, cropping, video plugin), the deck digits are no longer where they should be. From the
   title screen (NEW GAME / LOAD...) or the game menu (CAMPAIGN / BUILD DECK...), the tool finds the

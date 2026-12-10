@@ -192,7 +192,17 @@ class Tracker:
         if self.sound_pending:
             self._resolve_sounds(now)
         # Fenetre ePSXe de n'importe quelle taille : bandes noires retirees, puis 640x512.
-        img = frame if normalized else vision.normalize(self.area.crop(frame))
+        if normalized:
+            img = frame
+        else:
+            game = self.area.crop(frame)
+            zone = (game.shape[1], game.shape[0], frame.shape[1], frame.shape[0])
+            if zone != getattr(self, "zone", None):
+                self.zone = zone
+                # Dans le journal : utile pour un format d'image (2:1...) mal reconnu.
+                self.on_event("info", _("Zone de jeu : {w}x{h} dans une image de {fw}x{fh}",
+                                        w=zone[0], h=zone[1], fw=zone[2], fh=zone[3]))
+            img = vision.normalize(game)
         if img is None:
             return
         if self.framing is not None:

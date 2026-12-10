@@ -38,9 +38,17 @@ class GameArea:
     l'exterieur reste tout noir. Apres 120 de ces images, un petit element clair dans les
     bandes (messages de DuckStation, curseur) ne compte plus ; seul un contenu qui couvre
     une bonne partie des bandes montre qu'il n'y en a pas. Une zone abandonnee (demarrage
-    de l'emulateur, autre format d'image) revient apres 120 de ces images de suite."""
+    de l'emulateur, autre format d'image) revient apres 120 de ces images de suite.
+    Formats d'image de DuckStation : 4:3 (Auto), 5:4, 3:2, 16:10, 16:9 et 2:1 (image etiree,
+    ramenee en 640x512 comme les autres). Une zone plus grande que le jeu n'est jamais
+    prouvee (ses bords restent noirs) ; une plus petite voit du jeu dehors.
+    Les coins de la fenetre ne comptent pas : DuckStation y ecrit ses messages et, en bas a
+    droite, ses reglages (obligatoires en run sur speedrun.com), dans les bandes en plein
+    ecran ; du jeu hors de la zone se voit ailleurs, sur toute la longueur des bandes."""
 
-    ASPECTS = (4 / 3, 5 / 4)
+    ASPECTS = (4 / 3, 5 / 4, 3 / 2, 16 / 10, 16 / 9, 2 / 1)
+    CORNER_H = 0.05               # coins ignores : 5 % de la hauteur ...
+    CORNER_W = 0.4                # ... sur 40 % de la largeur, de chaque cote
     BLACK = 16
     STEP = 4                      # sous-echantillonnage pour la vitesse
     OVERLAY_MAX = 0.08            # part des bandes allumee : au-dela, ce ne sont pas des bandes
@@ -54,6 +62,13 @@ class GameArea:
     def _reset(self, w, h):
         self.size = (w, h)
         self.cands = []
+        s = self.STEP
+        hs, ws = -(-h // s), -(-w // s)
+        ch, cw = int(hs * self.CORNER_H), int(ws * self.CORNER_W)
+        self.corners = np.zeros((hs, ws), bool)
+        for rows in (slice(0, ch), slice(hs - ch, hs)):
+            for cols in (slice(0, cw), slice(ws - cw, ws)):
+                self.corners[rows, cols] = True
         for aspect in self.ASPECTS:
             if w / h > aspect * 1.02:            # bandes a gauche et a droite
                 gw = int(round(h * aspect))
@@ -85,6 +100,9 @@ class GameArea:
         # Canal le plus clair de chaque pixel, par OpenCV (2 a 3 fois plus rapide que numpy).
         b, g, r = cv2.split(np.ascontiguousarray(frame[::s, ::s]))
         lit = cv2.max(cv2.max(b, g), r) > self.BLACK
+        # Messages et reglages de DuckStation dans les coins : ni contenu hors zone, ni bord
+        # touche (sinon le texte des reglages seul "prouvait" une zone 4:3 autour d'un jeu 2:1).
+        lit &= ~self.corners
         for c in self.cands:
             bx, by, bw, bh = c["box"]
             # Zone en image reduite : debut arrondi en dessous, fin au-dessus (la derniere

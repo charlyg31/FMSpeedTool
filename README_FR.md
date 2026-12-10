@@ -16,6 +16,10 @@ Outil de speedrun pour Yu-Gi-Oh! Forbidden Memories (US, 15 Card Mod) sur ePSXe.
 - **Toutes les tailles de fenêtre ePSXe fonctionnent** (testé de 640×480 à 1280×1024, et 640×480 à
   2560×1920 sur images) : l'image est ramenée en 640×512. Si ePSXe garde les proportions, les
   bandes noires autour du jeu sont détectées et retirées automatiquement.
+- **Formats d'image de DuckStation** : Auto (4:3), 5:4, 3:2, 16:10, 16:9 et 2:1 sont reconnus, en
+  fenêtre ou en plein écran, avec les messages et le texte « Afficher les réglages » de DuckStation
+  dans les coins. Avec le rognage « Aucun », passe une fois par l'écran titre ou le deck pour que
+  le logiciel règle le cadrage.
 - **Cadrage automatique** : si ton réglage d'ePSXe décale, étire ou zoome un peu l'image
   (résolution, recadrage, plugin vidéo), les chiffres du deck ne tombent plus à leur place. Dès
   l'écran titre (NEW GAME / LOAD...), ou le menu du jeu (CAMPAIGN / BUILD DECK...), le logiciel
