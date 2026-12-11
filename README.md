@@ -22,6 +22,9 @@ to the game, nothing modified in the game or the emulator.** Everything is shown
 - **DuckStation image formats**: Auto (4:3), 5:4, 3:2, 16:10, 16:9 and 2:1 are recognised, windowed or
   full screen, with DuckStation's messages and "Show Settings" text in the corners. With
   "Crop: None", show the title screen or the deck once so the tool adjusts the framing.
+- **Windows HDR**: with HDR on, the fast screen copy gives washed-out colours (fusions and equips
+  are then missed). The tool sees it and switches to a slower copy that keeps the real colours
+  (about 30 images/s instead of 60). Turning HDR off (Win+Alt+B) during runs gives 60 images/s.
 - **Automatic framing**: if your ePSXe settings shift, stretch or zoom the picture a little
   (resolution, cropping, video plugin), the deck digits are no longer where they should be. From the
   title screen (NEW GAME / LOAD...) or the game menu (CAMPAIGN / BUILD DECK...), the tool finds the

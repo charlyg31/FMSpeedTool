@@ -295,7 +295,11 @@ class CheckWindow:
             self._set("window", OK, _("Trouvee."))
         else:
             self._set("window", BAD, _("Introuvable : lancez le jeu (ou choisissez la fenetre PS2)."))
-        if w.fps >= 45:
+        if w.cap.hdr and w.window_ok:
+            # Copie GDI (la copie rapide delave l'image en HDR) : ~30 img/s sur un grand ecran.
+            self._set("fps", WAIT, _("{fps} img/s : HDR de Windows actif, capture plus lente. "
+                                     "Couper le HDR (Win+Alt+B) donne 60 img/s.", fps=f"{w.fps:.0f}"))
+        elif w.fps >= 45:
             self._set("fps", OK, _("{fps} img/s", fps=f"{w.fps:.0f}"))
         elif w.window_ok:
             self._set("fps", WAIT, _("{fps} img/s : en dessous de 45, des moments rapides peuvent etre rates.",

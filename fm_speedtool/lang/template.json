@@ -291,6 +291,9 @@
   "TCP deconnecte : clic droit > Control > Start TCP Server, puis Connecter LiveSplit.": "",
   "Dernier split annule a la main{who}": "",
   "Ecart": "",
-  "Zone de jeu : {w}x{h} dans une image de {fw}x{fh}": ""
+  "Zone de jeu : {w}x{h} dans une image de {fw}x{fh}": "",
+  "HDR de Windows actif sur l'ecran du jeu : capture adaptee (un peu plus lente)": "",
+  "HDR de Windows coupe : capture normale": "",
+  "{fps} img/s : HDR de Windows actif, capture plus lente. Couper le HDR (Win+Alt+B) donne 60 img/s.": ""
  }
 }

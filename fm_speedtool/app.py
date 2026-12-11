@@ -47,7 +47,7 @@ IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.37"                  # affichee dans le titre de la fenetre
+VERSION = "1.38"                  # affichee dans le titre de la fenetre
 
 DEFAULT_CONFIG = {
     "host": "localhost", "port": 16834,
@@ -769,6 +769,11 @@ class App:
     def _check_image(self):
         """Bandeau rouge si l'image du jeu est perdue alors qu'elle etait lue (pleine run)."""
         w = self.worker
+        hdr = w.cap.hdr
+        if hdr != getattr(self, "_hdr_logged", False):
+            self._hdr_logged = hdr
+            self._log(_("HDR de Windows actif sur l'ecran du jeu : capture adaptee (un peu plus lente)")
+                      if hdr else _("HDR de Windows coupe : capture normale"))
         ok = w.window_ok and not w.cap.covered
         if ok:
             self._seen_game, self._lost_since = True, None

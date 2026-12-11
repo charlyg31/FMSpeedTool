@@ -20,6 +20,10 @@ Outil de speedrun pour Yu-Gi-Oh! Forbidden Memories (US, 15 Card Mod) sur ePSXe.
   fenêtre ou en plein écran, avec les messages et le texte « Afficher les réglages » de DuckStation
   dans les coins. Avec le rognage « Aucun », passe une fois par l'écran titre ou le deck pour que
   le logiciel règle le cadrage.
+- **HDR de Windows** : avec le HDR, la copie rapide de l'écran donne des couleurs délavées (fusions
+  et équipements ratés). Le logiciel le voit et passe à une copie plus lente qui garde les vraies
+  couleurs (environ 30 images/s au lieu de 60). Couper le HDR (Win+Alt+B) pendant les runs donne
+  60 images/s.
 - **Cadrage automatique** : si ton réglage d'ePSXe décale, étire ou zoome un peu l'image
   (résolution, recadrage, plugin vidéo), les chiffres du deck ne tombent plus à leur place. Dès
   l'écran titre (NEW GAME / LOAD...), ou le menu du jeu (CAMPAIGN / BUILD DECK...), le logiciel
