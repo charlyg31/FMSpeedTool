@@ -221,13 +221,20 @@ colours for the rank, the score and the target reached. Closing that window puts
 Final 6 window. With the green background, pick a target colour that is not green.
 The card pictures are the game's own, and the portraits come from the pre-duel dialogues.
 
-## Tracker categories
+## Tracker lists
 
-Besides the Final 6 counts, you can make your own tiles: **Categories...** (Final 6 panel, or
-Settings > Features). A category has a name, the card numbers to count (by number, range
-"1-10, 25", name, or a whole type with an ATK range, e.g. Dragon 0-1599) and a card image as icon.
-Each category is a tile of the Final 6 window showing how many of those cards are in your deck;
-move or hide it like the other tiles. Display only: the Final 6 calculation ignores it. The
+**Lists...** (Final 6 panel, or Settings > Features) chooses what the Final 6 window shows.
+
+- **any%** is the default list: the Final 6 tiles, Raigeki / Dark Hole and the bosses. It cannot be
+  changed; **Copy** makes a new list with its content.
+- Your own lists hold Final 6 tiles (copied from any%), **categories** (a name, the cards to count
+  by number, range "1-10, 25", name, or a whole type with an ATK range, e.g. Dragon 0-1599, and a
+  card image as icon) and **single cards** (its picture and the number of copies in the deck).
+- Each list also says whether the Raigeki / Dark Hole tile and the bosses part (bosses, win rates,
+  recap) are shown.
+- Pick the list shown in the window, or with a right click in the Final 6 window ("List").
+
+Tiles move or hide like the others. Display only: the Final 6 calculation ignores them. The
 pictures of the 722 cards come with the tool.
 
 ## Passwords

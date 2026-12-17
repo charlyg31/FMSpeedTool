@@ -49,7 +49,7 @@ IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.40"                  # affichee dans le titre de la fenetre
+VERSION = "1.41"                  # affichee dans le titre de la fenetre
 
 # Fonctions qu'on peut couper (Parametres > Fonctions)
 FEATURE_NAMES = {"splitter": N_("Splitter"), "f6_calc": N_("Calculs Final 6"), "history": N_("Historique des duels"),
@@ -76,7 +76,9 @@ DEFAULT_CONFIG = {
     "f6_view": {},                # son apparence (clic droit dans la fenetre)
     # Categories perso du deck tracker (cases de la fenetre Final 6) :
     # [{"id": 1, "name": "Dragons", "cards": [4, 10], "icon": 4}]
-    "deck_categories": [],
+    "deck_categories": [],        # ancienne config (avant les listes), reprise dans "deck_lists"
+    "deck_lists": [],             # listes du deck tracker (any% n'y est pas : elle est fixe)
+    "deck_list": 0,               # liste affichee dans la fenetre Final 6 (0 = any%)
     "check_updates": True,        # nouvelle version cherchee sur GitHub au lancement
     "best_duels": {},             # meilleur temps (s) de chaque duel de campagne gagne, par adversaire
 }
@@ -534,10 +536,10 @@ class App:
         section(fn, _("Fonctions de l'outil"), first=True)
         ttk.Checkbutton(fn, text=_("Deck tracker"), variable=self.deck_auto).pack(anchor="w")
         hint(fn, _("Lit le deck sur les ecrans DECK / CHEST et remplit les compteurs du Final 6."))
-        ttk.Button(fn, text=_("Categories du deck tracker..."), command=self._open_categories).pack(
+        ttk.Button(fn, text=_("Listes du deck tracker..."), command=self._open_categories).pack(
             anchor="w", padx=(20, 0), pady=(2, 0))
-        hint(fn, _("Tes propres cases dans la fenetre Final 6 : un nom, les cartes a compter et "
-                   "l'image d'une carte comme icone."))
+        hint(fn, _("Choisis ce que montre la fenetre Final 6 : any% (d'origine) ou tes propres listes de "
+                   "categories et de cartes."))
         self.feature_vars = {}
         for key, text, why in (
                 ("splitter", _("Splitter"),
@@ -1158,7 +1160,7 @@ class App:
         info.pack(fill="x")
         # Oublie le deck lu : compteurs a 0, puis relus des que la liste du deck defile.
         ttk.Button(info, text=_("Relire le deck"), command=self._reset_deck).pack(side="right")
-        ttk.Button(info, text=_("Categories..."), command=self._open_categories).pack(side="right", padx=(0, 4))
+        ttk.Button(info, text=_("Listes..."), command=self._open_categories).pack(side="right", padx=(0, 4))
         ttk.Label(info, textvariable=self.deck_info, foreground="#555", wraplength=360,
                   justify="left").pack(side="left", anchor="w")
         grid = ttk.Frame(box)
@@ -1382,24 +1384,45 @@ class App:
 
     # --- categories perso du deck tracker -------------------------------------------------
 
-    def _categories(self):
-        if not hasattr(self, "_cats"):
-            self._cats = catedit.clean(self.cfg.get("deck_categories"))
-        return self._cats
+    def _lists(self):
+        """Listes du deck tracker de l'utilisateur ; les anciennes categories (v1.40) deviennent
+        une liste "any% + categories", affichee pour garder le meme affichage."""
+        if not hasattr(self, "_deck_lists"):
+            self._deck_lists = catedit.clean_lists(self.cfg.get("deck_lists"))
+            if not self._deck_lists and self.cfg.get("deck_categories"):
+                self._deck_lists = catedit.migrate(self.cfg["deck_categories"])
+                if self._deck_lists:
+                    self.cfg["deck_list"] = self._deck_lists[0]["id"]
+                self.cfg["deck_categories"] = []
+                self._lists_changed(self.cfg["deck_list"])
+        return self._deck_lists
+
+    def _active_list(self):
+        return catedit.find(self._lists(), self.cfg.get("deck_list", 0))
+
+    def _list_spec(self):
+        return catedit.spec(self._active_list(), self._lists())
 
     def _push_categories(self):
         if self.f6_window is not None:
-            cats = self._categories()
+            lst = self._active_list()
             deck = self.deck.watcher.cards() if self.deck_auto.get() else []
-            self.f6_window.set_categories(catedit.tiles(cats), catedit.counts(cats, deck))
+            self.f6_window.set_list(catedit.spec(lst, self._lists()), catedit.counts(lst, deck))
 
-    def _categories_changed(self):
-        self.cfg["deck_categories"] = [dict(c, cards=list(c["cards"])) for c in self._categories()]
+    def _lists_changed(self, active):
+        """Liste modifiee ou autre liste choisie (fenetre des listes ou clic droit du Final 6)."""
+        self.cfg["deck_lists"] = [dict(x, items=[dict(it) for it in x["items"]]) for x in self._lists()]
+        self.cfg["deck_list"] = int(active)
         self._save_config()
-        w = self.f6_window
-        if w is not None:
-            w.categories = None                   # cases refaites (nom, icone ou cartes changes)
         self._push_categories()
+
+    def _choose_list(self, active):
+        """Liste choisie au clic droit dans la fenetre Final 6 (la fenetre des listes suit)."""
+        self._lists_changed(active)
+        ed = getattr(self, "_cat_editor", None)
+        if ed is not None and ed.win.winfo_exists():
+            ed.lst = catedit.find(self._lists(), active)
+            ed._show_list()
 
     def _open_categories(self):
         ed = getattr(self, "_cat_editor", None)
@@ -1408,8 +1431,8 @@ class App:
             ed.win.lift()
             ed.win.focus_force()
             return
-        self._cat_editor = catedit.CategoryEditor(self.root, self.deck.db.cards, self._categories(), ART_DIR,
-                                                  self._categories_changed)
+        self._cat_editor = catedit.CategoryEditor(self.root, self.deck.db.cards, self._lists(),
+                                                  self.cfg.get("deck_list", 0), ART_DIR, self._lists_changed)
 
     def _update_f6_window(self):
         if self.f6_window is not None:
@@ -1426,7 +1449,7 @@ class App:
                 on_close=self._f6_window_closed, geometry=self.cfg.get("f6_window_geometry"),
                 view=self.cfg.get("f6_view"), on_view=self._f6_view_changed,
                 stars_enabled=self.feature("stars"),
-                categories=catedit.tiles(self._categories()), art_dir=ART_DIR)
+                deck_list=self._list_spec(), art_dir=ART_DIR, on_list=self._choose_list)
             self._push_categories()
             self.f6_window.set_stars(self.tracker.stars)
             self._update_f6_window()

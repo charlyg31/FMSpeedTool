@@ -228,14 +228,22 @@ Le rang du duel en cours peut avoir sa propre fenêtre (panneau du clic droit, �
 50 à 150 %, couleurs du rang, du score et de l'objectif atteint au choix. Fermer cette fenêtre remet le rang
 dans la fenêtre Final 6. Avec le fond vert, choisis une couleur d'objectif qui ne soit pas verte. Les illustrations des cartes sont celles du jeu, et les portraits viennent des dialogues d'avant-duel.
 
-## Catégories du tracker
+## Listes du tracker
 
-En plus des compteurs du Final 6, tu peux créer tes propres cases : **Catégories...** (panneau
-Final 6, ou Paramètres > Fonctions). Une catégorie a un nom, les cartes à compter (par numéro, plage
-« 1-10, 25 », nom, ou tout un type avec une plage d'ATK, par ex. Dragon 0-1599) et l'image d'une
-carte comme icône. Chaque catégorie est une case de la fenêtre Final 6 qui montre combien de ces
-cartes sont dans ton deck ; elle se déplace ou se masque comme les autres. Affichage seulement : le
-calcul du Final 6 n'en tient pas compte. Les images des 722 cartes sont fournies avec l'outil.
+**Listes...** (panneau Final 6, ou Paramètres > Fonctions) choisit ce que montre la fenêtre Final 6.
+
+- **any%** est la liste d'origine : les cases du Final 6, Raigeki / Dark Hole et les boss. Elle ne
+  se modifie pas ; **Copier** crée une nouvelle liste avec son contenu.
+- Tes propres listes contiennent des cases du Final 6 (copiées de any%), des **catégories** (un nom,
+  les cartes à compter par numéro, plage « 1-10, 25 », nom, ou tout un type avec une plage d'ATK,
+  par ex. Dragon 0-1599, et l'image d'une carte comme icône) et des **cartes seules** (son image et
+  le nombre d'exemplaires dans le deck).
+- Chaque liste dit aussi si la case Raigeki / Dark Hole et la partie boss (boss, taux de victoire,
+  récap) sont affichées.
+- La liste affichée se choisit dans cette fenêtre, ou au clic droit dans la fenêtre Final 6 (« Liste »).
+
+Les cases se déplacent ou se masquent comme les autres. Affichage seulement : le calcul du Final 6
+n'en tient pas compte. Les images des 722 cartes sont fournies avec l'outil.
 
 ## Mots de passe
 
