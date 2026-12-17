@@ -53,6 +53,13 @@ DEFAULT_VIEW = {"layout": "horizontal", "scale": 100, "show_bosses": True, "show
 COLOR_KEYS = ("rank_color", "score_color", "ok_color")
 
 
+CAT = "cat:"          # cases des categories perso du deck tracker : "cat:<id>"
+
+
+def is_cat(key):
+    return isinstance(key, str) and key.startswith(CAT)
+
+
 def tile_file(key):
     return "equip_" + key.lower().replace(" ", "_") if key in EQUIPS else key
 
@@ -68,9 +75,10 @@ def clean_view(view):
     v.update({k: val for k, val in (view or {}).items() if k in DEFAULT_VIEW})
     v["boss_order"] = list(BOSSES)                         # boss : toujours dans l'ordre du jeu
     for key, full in (("order", TILES), ("boss_order", BOSSES)):
-        seen = [k for k in v[key] if k in full]
+        # Categories perso gardees a leur place (la fenetre ecarte celles qui n'existent plus).
+        seen = [k for k in v[key] if k in full or (key == "order" and is_cat(k))]
         v[key] = list(dict.fromkeys(seen)) + [k for k in full if k not in seen]
-    v["hidden"] = [k for k in v["hidden"] if k in TILES or k in BOSSES]
+    v["hidden"] = [k for k in v["hidden"] if k in TILES or k in BOSSES or is_cat(k)]
     if v["layout"] not in LAYOUTS:
         v["layout"] = "horizontal"
     if v["bg"] not in BACKGROUNDS:
@@ -100,8 +108,11 @@ def _font(size):
 
 class F6Window:
     def __init__(self, root, folder, on_dark_hole, on_close, geometry=None, view=None, on_view=None,
-                 stars_enabled=True):
+                 stars_enabled=True, categories=None, art_dir=None):
         self.folder = folder
+        self.art_dir = art_dir            # images des cartes extraites du jeu (NNN.png)
+        self.categories = dict(categories or {})   # "cat:<id>" -> {"name", "icon"}
+        self.cat_counts = {}
         self.on_dark_hole = on_dark_hole
         self.on_close = on_close
         self.on_view = on_view or (lambda v: None)
@@ -210,7 +221,10 @@ class F6Window:
             # Zone des cartes de taille fixe (toutes les cases non masquees) : avec les cartes
             # a 0 masquees, les cartes se regroupent en haut mais la fenetre ne change pas de
             # taille (source OBS stable).
-            n = len([k for k in v["order"] if k not in v["hidden"]])
+            for k in self.categories:              # nouvelle categorie : a la fin
+                if k not in v["order"]:
+                    v["order"].append(k)
+            n = len([k for k in v["order"] if k not in v["hidden"] and self._exists(k)])
             cw, ch = self.s(CARD_W) + 4, self.s(CARD_H) + 4
             self._cell = (cw, ch)
             self._grid_w = max(1, min(n, card_cols)) * cw
@@ -383,11 +397,24 @@ class F6Window:
             self.cache[key] = ImageTk.PhotoImage(self._load(name).resize(size, Image.LANCZOS))
         return self.cache[key]
 
-    def _tile(self, name, badge, active):
+    def _exists(self, key):
+        return key in TILES or key in self.categories
+
+    def _load_art(self, n):
+        """Image d'une carte extraite du jeu (icone d'une categorie perso)."""
+        path = os.path.join(self.art_dir or "", f"{int(n):03d}.png") if n else ""
+        if path and os.path.exists(path):
+            return Image.open(path).convert("RGB")
+        return Image.new("RGB", (102, 96), "#30313a")
+
+    def _tile(self, name, badge, active, title=None):
         w, h = self.s(CARD_W), self.s(CARD_H)
-        key = (name, badge, active, w)
+        key = (name, badge, active, w, title)
         if key not in self.cache:
-            img = self._load(name).resize((w, h), Image.LANCZOS)
+            if isinstance(name, int):
+                img = self._load_art(name).resize((w, h), Image.LANCZOS)
+            else:
+                img = self._load(name).resize((w, h), Image.LANCZOS)
             if not active:
                 img = ImageOps.grayscale(img).point(lambda x: int(x * 0.55)).convert("RGB")
             d = ImageDraw.Draw(img)
@@ -396,6 +423,12 @@ class F6Window:
             m = self.s(3)
             d.rectangle((w - bw - m, h - self.s(31), w - m, h - m), fill="#111214")
             d.text((w - m - bw / 2, h - self.s(17)), badge, font=font, fill="#ffffff", anchor="mm")
+            if title:                        # nom de la categorie en haut de la case
+                tf = _font(self.s(12))
+                while len(title) > 1 and d.textlength(title, font=tf) > w - self.s(8):
+                    title = title[:-1]
+                d.rectangle((0, 0, w, self.s(18)), fill="#111214")
+                d.text((w / 2, self.s(9)), title, font=tf, fill="#ffffff", anchor="mm")
             self.cache[key] = ImageTk.PhotoImage(img)
         return self.cache[key]
 
@@ -413,7 +446,8 @@ class F6Window:
         v = self.view
         if self.grid is not None:
             n_of = {k: (equips.count(k) if k in EQUIPS else int(counts.get(k, 0))) for k in TILES}
-            shown = [k for k in v["order"] if k not in v["hidden"]
+            n_of.update({k: int(self.cat_counts.get(k, 0)) for k in self.categories})
+            shown = [k for k in v["order"] if k not in v["hidden"] and self._exists(k)
                      and not (v["hide_zero"] and k != RAIGEKI and n_of[k] == 0)]
             if shown != list(self.tiles):           # cases a (re)placer
                 for lab in self.tiles.values():
@@ -436,6 +470,9 @@ class F6Window:
             for key, lab in self.tiles.items():
                 if key == RAIGEKI:
                     img = self._tile("dark_hole" if dark_hole else "raigeki", "DH" if dark_hole else "R", True)
+                elif key in self.categories:
+                    c = self.categories[key]
+                    img = self._tile(int(c.get("icon") or 0), str(n_of[key]), n_of[key] > 0, c.get("name") or "?")
                 else:
                     img = self._tile(tile_file(key), str(n_of[key]), n_of[key] > 0)
                 lab.configure(image=img)
@@ -669,8 +706,24 @@ class F6Window:
         if p is not None and p.winfo_exists():
             p.destroy()
 
-    @staticmethod
-    def _card_name(key):
+    def set_categories(self, categories, counts):
+        """Categories perso du deck tracker : {cle: {"name", "icon"}} et leurs nombres de cartes
+        dans le deck. La fenetre n'est refaite que si les categories elles-memes changent."""
+        categories = dict(categories)
+        if categories != self.categories:
+            self.categories = categories
+            self.cat_counts = dict(counts)
+            if self.win.winfo_exists():
+                self.build()
+            return
+        if counts != self.cat_counts:
+            self.cat_counts = dict(counts)
+            if self.win.winfo_exists():
+                self.update(*self.inputs, force=True)
+
+    def _card_name(self, key):
+        if key in self.categories:
+            return self.categories[key].get("name") or "?"
         if key == RAIGEKI:
             return "Raigeki / Dark Hole"
         return fmlogic.F6_LABELS.get(key, key).split(" (")[0]

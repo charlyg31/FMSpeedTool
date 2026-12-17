@@ -228,6 +228,15 @@ Le rang du duel en cours peut avoir sa propre fenêtre (panneau du clic droit, �
 50 à 150 %, couleurs du rang, du score et de l'objectif atteint au choix. Fermer cette fenêtre remet le rang
 dans la fenêtre Final 6. Avec le fond vert, choisis une couleur d'objectif qui ne soit pas verte. Les illustrations des cartes sont celles du jeu, et les portraits viennent des dialogues d'avant-duel.
 
+## Catégories du tracker
+
+En plus des compteurs du Final 6, tu peux créer tes propres cases : **Catégories...** (panneau
+Final 6, ou Paramètres > Fonctions). Une catégorie a un nom, les cartes à compter (par numéro, plage
+« 1-10, 25 », nom, ou tout un type avec une plage d'ATK, par ex. Dragon 0-1599) et l'image d'une
+carte comme icône. Chaque catégorie est une case de la fenêtre Final 6 qui montre combien de ces
+cartes sont dans ton deck ; elle se déplace ou se masque comme les autres. Affichage seulement : le
+calcul du Final 6 n'en tient pas compte. Les images des 722 cartes sont fournies avec l'outil.
+
 ## Mots de passe
 
 Sur l'écran PASSWORD du jeu, la page est remplacée par les codes des cartes utiles achetables
@@ -246,7 +255,11 @@ un chargement revient au total de la sauvegarde ; + / − pour corriger à la ma
 ## Langue / traduction
 
 La langue se choisit en bas de la page (« Langue / Language ») et s'applique au redémarrage.
-Par défaut : français si Windows est en français, sinon anglais (version anglaise : `README.md`).
+Langues : français, anglais, italien, portugais du Brésil. Par défaut : la langue de Windows si
+elle est dans la liste, sinon anglais (version anglaise : `README.md`).
+
+**Italien et portugais du Brésil : traduits avec une IA, ils peuvent comporter des erreurs.**
+Les corrections sont les bienvenues (fichiers `it.json` et `pt_BR.json`, voir ci-dessous).
 
 Pour traduire dans une autre langue :
 1. crée un dossier `lang` à côté de `FMSpeedTool.exe` ;

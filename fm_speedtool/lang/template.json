@@ -342,6 +342,27 @@
   "Tout afficher": "",
   "active": "",
   "coupe": "",
-  "{name} : {state}": ""
+  "{name} : {state}": "",
+  "Categories du deck tracker": "",
+  "Categories": "",
+  "Nom": "",
+  "Le nom s'affiche en haut de la case, le nombre en bas a droite.": "",
+  "Retirer": "",
+  "Utiliser comme icone": "",
+  "Ajouter : numero, plage (1-10, 25) ou nom": "",
+  "Ajouter la selection": "",
+  "Tout un type :": "",
+  "ATK": "",
+  "Ajouter": "",
+  "ATK vide = pas de limite (ex. 0-1599 pour les dragons sous 1600).": "",
+  "Chaque categorie est une case de la fenetre Final 6 (on peut la deplacer ou la masquer comme les autres). Le calcul du Final 6 n'en tient pas compte.": "",
+  "Categorie {n}": "",
+  "Cartes de la categorie ({n})": "",
+  "Apercu : n° {n}": "",
+  "Icone : n° {n}": "",
+  "Pas d'icone": "",
+  "Categories du deck tracker...": "",
+  "Tes propres cases dans la fenetre Final 6 : un nom, les cartes a compter et l'image d'une carte comme icone.": "",
+  "Categories...": ""
  }
 }

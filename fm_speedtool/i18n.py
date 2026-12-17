@@ -80,11 +80,16 @@ def available():
 
 
 def system_language():
-    """'fr' si Windows est en francais, sinon 'en'."""
+    """Langue de Windows si elle est traduite (francais, italien, portugais du Bresil), sinon 'en'."""
     try:
         lid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
-        if lid & 0x3FF == 0x0C:            # LANG_FRENCH
+        primary = lid & 0x3FF
+        if primary == 0x0C:                # LANG_FRENCH
             return "fr"
+        if primary == 0x10:                # LANG_ITALIAN
+            return "it"
+        if primary == 0x16:                # LANG_PORTUGUESE (Bresil comme Portugal : seule traduction)
+            return "pt_BR"
     except (AttributeError, OSError):
         pass
     return "en"

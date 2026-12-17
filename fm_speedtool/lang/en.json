@@ -342,6 +342,27 @@
   "Tout afficher": "Show all",
   "active": "on",
   "coupe": "off",
-  "{name} : {state}": "{name}: {state}"
+  "{name} : {state}": "{name}: {state}",
+  "Categories du deck tracker": "Deck tracker categories",
+  "Categories": "Categories",
+  "Nom": "Name",
+  "Le nom s'affiche en haut de la case, le nombre en bas a droite.": "The name shows at the top of the tile, the count at the bottom right.",
+  "Retirer": "Remove",
+  "Utiliser comme icone": "Use as icon",
+  "Ajouter : numero, plage (1-10, 25) ou nom": "Add: number, range (1-10, 25) or name",
+  "Ajouter la selection": "Add selection",
+  "Tout un type :": "Whole type:",
+  "ATK": "ATK",
+  "Ajouter": "Add",
+  "ATK vide = pas de limite (ex. 0-1599 pour les dragons sous 1600).": "Empty ATK = no limit (e.g. 0-1599 for dragons under 1600).",
+  "Chaque categorie est une case de la fenetre Final 6 (on peut la deplacer ou la masquer comme les autres). Le calcul du Final 6 n'en tient pas compte.": "Each category is a tile of the Final 6 window (move or hide it like the others). The Final 6 calculation ignores it.",
+  "Categorie {n}": "Category {n}",
+  "Cartes de la categorie ({n})": "Cards in the category ({n})",
+  "Apercu : n° {n}": "Preview: #{n}",
+  "Icone : n° {n}": "Icon: #{n}",
+  "Pas d'icone": "No icon",
+  "Categories du deck tracker...": "Deck tracker categories...",
+  "Tes propres cases dans la fenetre Final 6 : un nom, les cartes a compter et l'image d'une carte comme icone.": "Your own tiles in the Final 6 window: a name, the cards to count and a card image as icon.",
+  "Categories...": "Categories..."
  }
 }

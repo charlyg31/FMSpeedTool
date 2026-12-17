@@ -22,6 +22,7 @@ from tkinter import messagebox, ttk  # noqa: E402
 import cv2  # noqa: E402
 
 import capture
+import catedit
 import deckscreen
 import extras
 import f6calc
@@ -41,13 +42,14 @@ from livesplit_one import LiveSplitOneServer
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "FMSpeedTool")
 BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 BUILTIN_DIR = os.path.join(BASE_DIR, "assets", "builtin")
+ART_DIR = os.path.join(BASE_DIR, "assets", "cards")    # images des 722 cartes (NNN.png)
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 FPS_TARGET = 60
 IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 s
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.39"                  # affichee dans le titre de la fenetre
+VERSION = "1.40"                  # affichee dans le titre de la fenetre
 
 # Fonctions qu'on peut couper (Parametres > Fonctions)
 FEATURE_NAMES = {"splitter": N_("Splitter"), "f6_calc": N_("Calculs Final 6"), "history": N_("Historique des duels"),
@@ -72,6 +74,9 @@ DEFAULT_CONFIG = {
     "features": {"splitter": True, "f6_calc": True, "history": True, "stars": True},
     "f6_window": False, "f6_window_geometry": None,   # fenetre Final 6 en images
     "f6_view": {},                # son apparence (clic droit dans la fenetre)
+    # Categories perso du deck tracker (cases de la fenetre Final 6) :
+    # [{"id": 1, "name": "Dragons", "cards": [4, 10], "icon": 4}]
+    "deck_categories": [],
     "check_updates": True,        # nouvelle version cherchee sur GitHub au lancement
     "best_duels": {},             # meilleur temps (s) de chaque duel de campagne gagne, par adversaire
 }
@@ -529,6 +534,10 @@ class App:
         section(fn, _("Fonctions de l'outil"), first=True)
         ttk.Checkbutton(fn, text=_("Deck tracker"), variable=self.deck_auto).pack(anchor="w")
         hint(fn, _("Lit le deck sur les ecrans DECK / CHEST et remplit les compteurs du Final 6."))
+        ttk.Button(fn, text=_("Categories du deck tracker..."), command=self._open_categories).pack(
+            anchor="w", padx=(20, 0), pady=(2, 0))
+        hint(fn, _("Tes propres cases dans la fenetre Final 6 : un nom, les cartes a compter et "
+                   "l'image d'une carte comme icone."))
         self.feature_vars = {}
         for key, text, why in (
                 ("splitter", _("Splitter"),
@@ -1149,6 +1158,7 @@ class App:
         info.pack(fill="x")
         # Oublie le deck lu : compteurs a 0, puis relus des que la liste du deck defile.
         ttk.Button(info, text=_("Relire le deck"), command=self._reset_deck).pack(side="right")
+        ttk.Button(info, text=_("Categories..."), command=self._open_categories).pack(side="right", padx=(0, 4))
         ttk.Label(info, textvariable=self.deck_info, foreground="#555", wraplength=360,
                   justify="left").pack(side="left", anchor="w")
         grid = ttk.Frame(box)
@@ -1265,6 +1275,7 @@ class App:
         if n == 0 and self.deck.version == 0:
             return
         self._deck_version = self.deck.version
+        self._push_categories()           # cases perso : meme une carte hors Final 6 compte
         counts, dark_hole, equips = self.deck.f6()
         for k, v in self.f6_vars.items():
             v.set(counts.get(k, 0))
@@ -1369,6 +1380,37 @@ class App:
         self._f6_result = r
         self._update_f6_window()
 
+    # --- categories perso du deck tracker -------------------------------------------------
+
+    def _categories(self):
+        if not hasattr(self, "_cats"):
+            self._cats = catedit.clean(self.cfg.get("deck_categories"))
+        return self._cats
+
+    def _push_categories(self):
+        if self.f6_window is not None:
+            cats = self._categories()
+            deck = self.deck.watcher.cards() if self.deck_auto.get() else []
+            self.f6_window.set_categories(catedit.tiles(cats), catedit.counts(cats, deck))
+
+    def _categories_changed(self):
+        self.cfg["deck_categories"] = [dict(c, cards=list(c["cards"])) for c in self._categories()]
+        self._save_config()
+        w = self.f6_window
+        if w is not None:
+            w.categories = None                   # cases refaites (nom, icone ou cartes changes)
+        self._push_categories()
+
+    def _open_categories(self):
+        ed = getattr(self, "_cat_editor", None)
+        if ed is not None and ed.win.winfo_exists():
+            ed.win.deiconify()
+            ed.win.lift()
+            ed.win.focus_force()
+            return
+        self._cat_editor = catedit.CategoryEditor(self.root, self.deck.db.cards, self._categories(), ART_DIR,
+                                                  self._categories_changed)
+
     def _update_f6_window(self):
         if self.f6_window is not None:
             counts, dark_hole, equips = self._f6_inputs()
@@ -1383,7 +1425,9 @@ class App:
                 on_dark_hole=lambda: self.dark_hole.set(not self.dark_hole.get()),
                 on_close=self._f6_window_closed, geometry=self.cfg.get("f6_window_geometry"),
                 view=self.cfg.get("f6_view"), on_view=self._f6_view_changed,
-                stars_enabled=self.feature("stars"))
+                stars_enabled=self.feature("stars"),
+                categories=catedit.tiles(self._categories()), art_dir=ART_DIR)
+            self._push_categories()
             self.f6_window.set_stars(self.tracker.stars)
             self._update_f6_window()
         elif not show and self.f6_window is not None:

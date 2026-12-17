@@ -221,6 +221,15 @@ colours for the rank, the score and the target reached. Closing that window puts
 Final 6 window. With the green background, pick a target colour that is not green.
 The card pictures are the game's own, and the portraits come from the pre-duel dialogues.
 
+## Tracker categories
+
+Besides the Final 6 counts, you can make your own tiles: **Categories...** (Final 6 panel, or
+Settings > Features). A category has a name, the card numbers to count (by number, range
+"1-10, 25", name, or a whole type with an ATK range, e.g. Dragon 0-1599) and a card image as icon.
+Each category is a tile of the Final 6 window showing how many of those cards are in your deck;
+move or hide it like the other tiles. Display only: the Final 6 calculation ignores it. The
+pictures of the 722 cards come with the tool.
+
 ## Passwords
 
 On the game's PASSWORD screen, the page is replaced by the codes of useful cards you can buy
@@ -239,7 +248,11 @@ goes back to the save's total; + / − to fix it by hand.
 ## Language / translation
 
 Pick the language at the bottom of the page ("Langue / Language"); it applies after a restart.
-Default: French if Windows is in French, English otherwise.
+Languages: French, English, Italian, Brazilian Portuguese. Default: the Windows language if it is
+in the list, English otherwise.
+
+**Italian and Brazilian Portuguese were translated with an AI and may contain mistakes.**
+Corrections are welcome (`it.json` and `pt_BR.json` files, see below).
 
 To add a language:
 1. create a `lang` folder next to `FMSpeedTool.exe`;
