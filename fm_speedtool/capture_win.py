@@ -347,6 +347,106 @@ class DxgiGrabber:
         return self.last if self.last is not None and self.last.shape[:2] == (rect[3], rect[2]) else None
 
 
+# --- HDR de Windows -----------------------------------------------------------------------
+# Ecran en HDR : la copie DXGI (Desktop Duplication, 8 bits) rend l'image delavee (+22 de
+# luminosite en moyenne sur un duel DuckStation, 55 % des pixels a plus de 20 d'ecart) : les
+# couleurs des fusions, equipements et panneaux ne sont plus reconnues. La copie GDI de
+# l'ecran, elle, donne l'image du jeu telle quelle (ecart moyen < 1).
+
+class _LUID(ctypes.Structure):
+    _fields_ = [("LowPart", wt.DWORD), ("HighPart", ctypes.c_long)]
+
+
+class _PathSource(ctypes.Structure):
+    _fields_ = [("adapterId", _LUID), ("id", ctypes.c_uint32), ("modeInfoIdx", ctypes.c_uint32),
+                ("statusFlags", ctypes.c_uint32)]
+
+
+class _Rational(ctypes.Structure):
+    _fields_ = [("n", ctypes.c_uint32), ("d", ctypes.c_uint32)]
+
+
+class _PathTarget(ctypes.Structure):
+    _fields_ = [("adapterId", _LUID), ("id", ctypes.c_uint32), ("modeInfoIdx", ctypes.c_uint32),
+                ("outputTechnology", ctypes.c_int), ("rotation", ctypes.c_int),
+                ("scaling", ctypes.c_int), ("refreshRate", _Rational),
+                ("scanLineOrdering", ctypes.c_int), ("targetAvailable", wt.BOOL),
+                ("statusFlags", ctypes.c_uint32)]
+
+
+class _PathInfo(ctypes.Structure):
+    _fields_ = [("sourceInfo", _PathSource), ("targetInfo", _PathTarget), ("flags", ctypes.c_uint32)]
+
+
+class _ModeInfo(ctypes.Structure):
+    _fields_ = [("infoType", ctypes.c_int), ("id", ctypes.c_uint32), ("adapterId", _LUID),
+                ("data", ctypes.c_byte * 48)]
+
+
+class _DeviceHeader(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_int), ("size", ctypes.c_uint32), ("adapterId", _LUID),
+                ("id", ctypes.c_uint32)]
+
+
+class _SourceName(ctypes.Structure):
+    _fields_ = [("header", _DeviceHeader), ("viewGdiDeviceName", ctypes.c_wchar * 32)]
+
+
+class _AdvancedColor(ctypes.Structure):
+    _fields_ = [("header", _DeviceHeader), ("value", ctypes.c_uint32), ("colorEncoding", ctypes.c_int),
+                ("bitsPerColorChannel", ctypes.c_uint32)]
+
+
+class _MonitorInfoEx(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT),
+                ("dwFlags", wt.DWORD), ("szDevice", ctypes.c_wchar * 32)]
+
+
+def hdr_screens():
+    """Noms GDI (\\\\.\\DISPLAY1...) des ecrans dont le HDR de Windows est active."""
+    found = set()
+    try:
+        n_paths, n_modes = ctypes.c_uint32(), ctypes.c_uint32()
+        if user32.GetDisplayConfigBufferSizes(2, ctypes.byref(n_paths), ctypes.byref(n_modes)):
+            return found
+        paths, modes = (_PathInfo * n_paths.value)(), (_ModeInfo * n_modes.value)()
+        if user32.QueryDisplayConfig(2, ctypes.byref(n_paths), paths, ctypes.byref(n_modes),
+                                     modes, None):
+            return found
+        for p in paths[:n_paths.value]:
+            color = _AdvancedColor()
+            color.header.type, color.header.size = 9, ctypes.sizeof(_AdvancedColor)
+            color.header.adapterId, color.header.id = p.targetInfo.adapterId, p.targetInfo.id
+            if user32.DisplayConfigGetDeviceInfo(ctypes.byref(color.header)) or not color.value & 2:
+                continue
+            name = _SourceName()
+            name.header.type, name.header.size = 1, ctypes.sizeof(_SourceName)
+            name.header.adapterId, name.header.id = p.sourceInfo.adapterId, p.sourceInfo.id
+            if not user32.DisplayConfigGetDeviceInfo(ctypes.byref(name.header)):
+                found.add(name.viewGdiDeviceName)
+    except Exception:
+        pass
+    return found
+
+
+user32.MonitorFromWindow.argtypes = [wt.HWND, wt.DWORD]
+user32.MonitorFromWindow.restype = wt.HANDLE
+user32.GetMonitorInfoW.argtypes = [wt.HANDLE, ctypes.c_void_p]
+
+
+def window_in_hdr(hwnd):
+    """La fenetre est-elle sur un ecran dont le HDR de Windows est active ?"""
+    screens = hdr_screens()
+    if not screens:
+        return False
+    info = _MonitorInfoEx()
+    info.cbSize = ctypes.sizeof(_MonitorInfoEx)
+    mon = user32.MonitorFromWindow(hwnd, 2)                  # MONITOR_DEFAULTTONEAREST
+    if not mon or not user32.GetMonitorInfoW(mon, ctypes.byref(info)):
+        return True
+    return info.szDevice in screens
+
+
 class WindowCapture:
     """Capture la zone client d'ePSXe telle qu'affichee a l'ecran : la fenetre doit
     etre visible (PrintWindow rend une image partielle et figee avec le GPU d'ePSXe).
@@ -354,6 +454,7 @@ class WindowCapture:
 
     RESEARCH = 1.0                        # fenetre recouverte : nouvelle recherche toutes les 1 s
     MISSING_SEARCH = 0.5                  # aucune fenetre du jeu : recherche toutes les 0,5 s
+    HDR_CHECK = 2.0                       # HDR de Windows verifie toutes les 2 s
 
     def __init__(self):
         self.hwnd = None
@@ -362,6 +463,8 @@ class WindowCapture:
         self.next_search = 0.0
         self.method = "screen"
         self.covered = False
+        self.hdr = False                  # ecran du jeu en HDR : copie GDI (DXGI delave l'image)
+        self.hdr_checked = -1e9
         try:
             self.dxgi = DxgiGrabber()
         except Exception:
@@ -415,7 +518,11 @@ class WindowCapture:
                 self.covered = is_covered(other)
         if self.covered:
             return None  # l'image serait celle de la fenetre du dessus
-        if self.dxgi is not None:
+        now = time.monotonic()
+        if now - self.hdr_checked >= self.HDR_CHECK:
+            self.hdr_checked = now
+            self.hdr = window_in_hdr(self.hwnd)
+        if self.dxgi is not None and not self.hdr:
             try:
                 img = self.dxgi.grab(client_rect_on_screen(self.hwnd))
             except Exception:
@@ -424,6 +531,8 @@ class WindowCapture:
             if img is not None:
                 self.method = "dxgi"
                 return img
+        if self.hdr:
+            self.method = "screen"
         img = _grab(self.hwnd, self.method == "printwindow")
         if img is not None and self.method == "printwindow" and img.max() < 8:
             # Rendu OpenGL/D3D non capture par PrintWindow : on bascule sur l'ecran.

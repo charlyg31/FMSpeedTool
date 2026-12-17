@@ -22,6 +22,9 @@ to the game, nothing modified in the game or the emulator.** Everything is shown
 - **DuckStation image formats**: Auto (4:3), 5:4, 3:2, 16:10, 16:9 and 2:1 are recognised, windowed or
   full screen, with DuckStation's messages and "Show Settings" text in the corners. With
   "Crop: None", show the title screen or the deck once so the tool adjusts the framing.
+- **Windows HDR**: with HDR on, the fast screen copy gives washed-out colours (fusions and equips
+  are then missed). The tool sees it and switches to a slower copy that keeps the real colours
+  (about 30 images/s instead of 60). Turning HDR off (Win+Alt+B) during runs gives 60 images/s.
 - **Automatic framing**: if your ePSXe settings shift, stretch or zoom the picture a little
   (resolution, cropping, video plugin), the deck digits are no longer where they should be. From the
   title screen (NEW GAME / LOAD...) or the game menu (CAMPAIGN / BUILD DECK...), the tool finds the
@@ -39,16 +42,16 @@ to the game, nothing modified in the game or the emulator.** Everything is shown
 
 - **LiveSplit with the `FMSpeedTool.asl` script (recommended)**: see
   [LiveSplit: installing the script](#livesplit-installing-the-fmspeedtoolasl-script) just below.
-- **LiveSplit over TCP (fallback)**: right click > Control > Start TCP Server, pick "TCP" in the
-  Options panel, then "Connect LiveSplit".
+- **LiveSplit over TCP (fallback)**: right click > Control > Start TCP Server, pick "TCP" in
+  **Settings...** > LiveSplit tab, then "Connect LiveSplit".
 - **LiveSplit One** (web at one.livesplit.org or desktop; works on Linux and Mac too): pick
-  "LiveSplit One" in the Options panel, then in LiveSplit One: Settings > Server Connection >
+  "LiveSplit One" in **Settings...** > LiveSplit tab, then in LiveSplit One: Settings > Server Connection >
   Connect, address `ws://localhost:16835` (shown in the status line). Start, splits, reset and
   undo after a save load are sent by the tool. The first time, Chrome and Firefox ask whether
   one.livesplit.org may "access other apps and services on this device": click Allow (in Chrome,
   then click Connect once more). Close the LiveSplit One settings during the run: it refuses
   commands while they are open.
-- **Race mode** (Options panel): the tool no longer sends any reset or start to LiveSplit; you
+- **Race mode** (**Settings...** > Timer and splits tab): the tool no longer sends any reset or start to LiveSplit; you
   start and reset the timer yourself. Splits stay automatic.
 
 ## LiveSplit: installing the FMSpeedTool.asl script
@@ -82,7 +85,7 @@ run during the run.
 
    <img src="docs/images/asl_save.png" alt="Save Layout" width="170">
 
-7. In FM Speed Tool, **Options** panel > LiveSplit: **Script FMSpeedTool.asl** (the default).
+7. In FM Speed Tool, **Settings...** > **LiveSplit** tab: **Script FMSpeedTool.asl** (the default).
 8. If you had turned on another autosplitter for Forbidden Memories (*Activate* button in Edit Splits,
    or another Scriptable Auto Splitter in the layout), turn it off or remove it: otherwise every
    split counts twice.
@@ -92,7 +95,7 @@ game: the timer starts. FM Speed Tool's status line shows "LiveSplit: .asl scrip
 
 **If nothing happens**
 - The timer does not start: check that `FMSpeedTool.exe` was not renamed, that Start is ticked in
-  the script and that "Script FMSpeedTool.asl" is chosen in FM Speed Tool's Options. Race mode
+  the script and that "Script FMSpeedTool.asl" is chosen in FM Speed Tool's Settings. Race mode
   also stops the automatic start.
 - The timer resets in the middle of a race: tick **Race mode** in FM Speed Tool (or untick Reset in
   the script).
@@ -203,6 +206,8 @@ spreadsheet has 6 equip slots, so with more than 6 the best 6 count.
 window that fills itself: the 6 bosses and the Final 6
 with their %, then the deck cards as pictures with their count (greyed at 0). Click the Raigeki tile to
 switch to Dark Hole. The window can be captured in OBS; its place is kept and it reopens at launch.
+Under the button, the "Final 6 chances", "Stars" and "Duel rank" boxes show or hide those parts of
+the window; "Deck only" hides all three at once to keep just the deck.
 Right click in the window to customize it: layout (horizontal, wide, square, vertical, narrow column,
 bosses left), size from 50 to 150 %, parts shown (bosses, current duel rank, rates,
 names, summary, cards), hide cards at 0,
@@ -215,6 +220,22 @@ window"), to capture alone in OBS: dark or green background (chroma key), size f
 colours for the rank, the score and the target reached. Closing that window puts the rank back in the
 Final 6 window. With the green background, pick a target colour that is not green.
 The card pictures are the game's own, and the portraits come from the pre-duel dialogues.
+
+## Tracker lists
+
+**Lists...** (Final 6 panel, or Settings > Features) chooses what the Final 6 window shows.
+
+- **any%** is the default list: the Final 6 tiles, Raigeki / Dark Hole and the bosses. It cannot be
+  changed; **Copy** makes a new list with its content.
+- Your own lists hold Final 6 tiles (copied from any%), **categories** (a name, the cards to count
+  by number, range "1-10, 25", name, or a whole type with an ATK range, e.g. Dragon 0-1599, and a
+  card image as icon) and **single cards** (its picture and the number of copies in the deck).
+- Each list also says whether the Raigeki / Dark Hole tile and the bosses part (bosses, win rates,
+  recap) are shown.
+- Pick the list shown in the window, or with a right click in the Final 6 window ("List").
+
+Tiles move or hide like the others. Display only: the Final 6 calculation ignores them. The
+pictures of the 722 cards come with the tool.
 
 ## Passwords
 
@@ -234,7 +255,11 @@ goes back to the save's total; + / − to fix it by hand.
 ## Language / translation
 
 Pick the language at the bottom of the page ("Langue / Language"); it applies after a restart.
-Default: French if Windows is in French, English otherwise.
+Languages: French, English, Italian, Brazilian Portuguese. Default: the Windows language if it is
+in the list, English otherwise.
+
+**Italian and Brazilian Portuguese were translated with an AI and may contain mistakes.**
+Corrections are welcome (`it.json` and `pt_BR.json` files, see below).
 
 To add a language:
 1. create a `lang` folder next to `FMSpeedTool.exe`;
@@ -245,10 +270,13 @@ To add a language:
 
 Shipped language files are in `fm_speedtool/lang`.
 
-## Options
+## Settings
 
-The Options panel holds the timer and split options, what to do when a save is loaded (undo or
-don't count the replayed duels), the LiveSplit link (script or TCP), the game sound, the language and the useful passwords.
+The **Settings...** button (bottom right) opens the settings window, in four tabs, each option with a
+line explaining it: **Features** (deck tracker, splitter, Final 6 calculations, duel history and star
+chips, each one can be turned off), **Timer and splits** (auto reset and start, race mode, splits, what to do when a save
+is loaded: undo or don't count the replayed duels), **LiveSplit** (script, TCP or LiveSplit One, split
+test) and **General** (game sound, updates, language, useful passwords).
 Your settings go to `%APPDATA%\FMSpeedTool`. If the tool crashes, the `crash.log` file in that
 folder says why: send it with your report.
 

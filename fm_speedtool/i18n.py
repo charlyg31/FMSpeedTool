@@ -82,14 +82,26 @@ def available():
 
 
 def system_language():
-    """'fr' si Windows (ou la variable LANG sous Linux) est en francais, sinon 'en'."""
+    """Langue du systeme si elle est traduite (francais, italien, portugais du Bresil), sinon 'en'.
+    Sous Linux : variables LC_ALL / LC_MESSAGES / LANG."""
     if sys.platform != "win32":
-        lang = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or ""
-        return "fr" if lang.lower().startswith("fr") else "en"
+        lang = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "").lower()
+        if lang.startswith("fr"):
+            return "fr"
+        if lang.startswith("it"):
+            return "it"
+        if lang.startswith("pt"):
+            return "pt_BR"
+        return "en"
     try:
         lid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
-        if lid & 0x3FF == 0x0C:            # LANG_FRENCH
+        primary = lid & 0x3FF
+        if primary == 0x0C:                # LANG_FRENCH
             return "fr"
+        if primary == 0x10:                # LANG_ITALIAN
+            return "it"
+        if primary == 0x16:                # LANG_PORTUGUESE (Bresil comme Portugal : seule traduction)
+            return "pt_BR"
     except (AttributeError, OSError):
         pass
     return "en"

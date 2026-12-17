@@ -63,6 +63,16 @@ def next_threshold(stat, value):
     return None
 
 
+def stat_loss(stat, value):
+    """Points en moins par rapport au meilleur palier de la stat (0 ou negatif). Le score part
+    de 101 (victoire normale, aucune stat, 8000 LP) et ne fait que baisser : 101 + les pertes
+    = le score (comme le calculateur de la communaute)."""
+    return stat_points(stat, value) - max(p for _u, p in RANK_TABLE[stat])
+
+
+MAX_SCORE = RANK_BASE + VICTORY_POINTS["annihilation"] + sum(max(p for _u, p in t) for t in RANK_TABLE.values())
+
+
 def score(stats):
     victory = VICTORY_POINTS[stats.get("victory", "annihilation")]
     return RANK_BASE + victory + sum(stat_points(k, stats.get(k, 0)) for k in RANK_TABLE)

@@ -272,6 +272,7 @@ class WindowCapture:
         self.next_search = 0.0
         self.method = "x11"
         self.covered = False
+        self.hdr = False                  # HDR de Windows : sans objet sous X11
         self.sct = mss.mss() if mss is not None and _display() is not None else None
 
     def _search(self):
