@@ -34,7 +34,7 @@ import routes
 import viewers
 import tracker
 import vision
-from i18n import _
+from i18n import N_, _
 from livesplit import LiveSplitClient
 from livesplit_one import LiveSplitOneServer
 
@@ -47,7 +47,11 @@ IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.38"                  # affichee dans le titre de la fenetre
+VERSION = "1.39"                  # affichee dans le titre de la fenetre
+
+# Fonctions qu'on peut couper (Parametres > Fonctions)
+FEATURE_NAMES = {"splitter": N_("Splitter"), "f6_calc": N_("Calculs Final 6"), "history": N_("Historique des duels"),
+                 "stars": N_("Etoiles")}
 
 DEFAULT_CONFIG = {
     "host": "localhost", "port": 16834,
@@ -63,7 +67,9 @@ DEFAULT_CONFIG = {
                 "load_mode": "undo", "all_duelists": False},
     "f6": {f: 0 for f in fmlogic.F6_FIELDS}, "dark_hole": False, "equips": [],
     # Modules affiches (petit ecran : n'afficher que le rang, par exemple)
-    "modules": {"rank": True, "f6": True, "log": True, "options": True},
+    "modules": {"rank": True, "f6": True, "log": True},
+    # Fonctions activees (Parametres > Fonctions) ; le deck tracker est "deck_auto".
+    "features": {"splitter": True, "f6_calc": True, "history": True, "stars": True},
     "f6_window": False, "f6_window_geometry": None,   # fenetre Final 6 en images
     "f6_view": {},                # son apparence (clic droit dans la fenetre)
     "check_updates": True,        # nouvelle version cherchee sur GitHub au lancement
@@ -109,6 +115,8 @@ class Worker(threading.Thread):
             self.app._save_config()
         if kind not in ("split", "new_run", "save", "undo", "unsplit"):
             return
+        if not self.app.feature("splitter"):
+            return                        # splitter coupe (Parametres > Fonctions)
         opts = self.app.tracker.options
         if self.app.cfg["livesplit_mode"] == "script":
             # Le script FMSpeedTool.asl lit ces compteurs ; ses cases Start/Split/Reset decident.
@@ -282,12 +290,11 @@ class App:
         self._build_status(page)
         self.modules = {"rank": self._box(page, _("Duel en cours - rang"), 1, 0),
                         "f6": self._box(page, "Final 6", 1, 1),
-                        "log": self._box(page, _("Historique des duels"), 1, 2),
-                        "options": self._box(page, _("Options"), 2, 0, colspan=3)}
+                        "log": self._box(page, _("Historique des duels"), 1, 2)}
         self._build_rank(self.modules["rank"])
         self._build_f6(self.modules["f6"])
         self._build_log(self.modules["log"])
-        self._build_options(self.modules["options"])
+        self._build_settings()
         self._build_passwords()
         self._apply_modules(resize=False)
         if not all(self.cfg["modules"].get(k, True) for k in self.modules):
@@ -324,22 +331,14 @@ class App:
             boxes = [self.modules[k] for k in self.COLUMN_WEIGHTS if shown[k]]
             w = sum(b.winfo_reqwidth() + 6 for b in boxes) + 12
             h = max(b.winfo_reqheight() for b in boxes) + 120
-            if shown["options"]:
-                w = max(w, self.modules["options"].winfo_reqwidth() + 12)
-                h += self.modules["options"].winfo_reqheight() + 6
             self.root.geometry(f"{max(w, 320)}x{max(h, 300)}")
         elif resize and prev != shown:
             # Case cochee / decochee : nouvelle taille calculee avec les tailles demandees par les
             # panneaux (sans attendre leur nouvel affichage), puis panneaux et taille d'un coup. La hauteur
-            # ne bouge que pour le panneau Options ; la fenetre reste a sa place.
+            # ne bouge pas ; la fenetre reste a sa place.
             boxes = [self.modules[k] for k in self.COLUMN_WEIGHTS if shown[k]]
             w = sum(b.winfo_reqwidth() + 6 for b in boxes) + 12
-            if shown["options"]:
-                w = max(w, self.modules["options"].winfo_reqwidth() + 12)
             h = self.root.winfo_height()
-            if shown["options"] != prev["options"]:
-                dh = self.modules["options"].winfo_reqheight() + 6
-                h += dh if shown["options"] else -dh
             w, h = max(w, 320), max(h, 300)
             # Reste a sa place, sauf si elle depasserait de l'ecran (Windows bloquerait alors
             # l'agrandissement) : elle remonte / se decale juste assez.
@@ -420,10 +419,6 @@ class App:
             else:
                 box.grid_remove()
             self.page.columnconfigure(col, weight=weight if shown[key] else 0)
-        if shown["options"]:
-            self.modules["options"].grid()
-        else:
-            self.modules["options"].grid_remove()
 
     @staticmethod
     def _box(parent, title, row, col, colspan=1):
@@ -462,7 +457,7 @@ class App:
         # Fenetre Final 6 en images (a part) : affichee ou cachee, comme les panneaux.
         self.f6_window_var = tk.BooleanVar(value=False)
         for key, text in (("rank", _("Rang")), ("f6", "Final 6"), ("log", _("Historique")),
-                          ("f6_window", _("Fenetre Final 6")), ("options", _("Options"))):
+                          ("f6_window", _("Fenetre Final 6"))):
             if key == "f6_window":
                 ttk.Checkbutton(shown, text=text, variable=self.f6_window_var).pack(side="left", padx=2)
                 continue
@@ -471,6 +466,7 @@ class App:
             ttk.Checkbutton(shown, text=text, variable=v).pack(side="left", padx=2)
             self.module_vars[key] = v
         ttk.Button(shown, text=_("Rapport de bug..."), command=self._make_report).pack(side="right", padx=2)
+        ttk.Button(shown, text=_("Parametres..."), command=self._open_settings).pack(side="right", padx=2)
         ttk.Button(shown, text=_("Verifier avant la run..."), command=self._open_check).pack(side="right", padx=2)
         ttk.Button(shown, text=_("Annuler le dernier split"), command=self._undo_split).pack(side="right", padx=2)
         # Source du jeu (en haut a droite) : fenetre ePSXe, ou fenetre qui affiche la
@@ -494,75 +490,199 @@ class App:
         # La ligne d'etat prend la place restante (placee apres : le choix du jeu reste entier).
         ttk.Label(top, textvariable=self.status, font=("Segoe UI", 10)).pack(side="left")
 
-    def _build_options(self, box):
-        """Options de la run, du chargement d'une sauvegarde, du son et de la langue."""
+    def _build_settings(self):
+        """Fenetre Parametres (bouton en bas) : creee au lancement et cachee, pour que les reglages
+        s'appliquent des le depart. Trois onglets, une option par ligne avec une phrase d'explication."""
+        win = self.settings_win = tk.Toplevel(self.root)
+        win.withdraw()
+        win.title(_("Parametres") + " - FM Speed Tool")
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.protocol("WM_DELETE_WINDOW", win.withdraw)
+        win.bind("<Escape>", lambda e: win.withdraw())
+        nb = ttk.Notebook(win, padding=8)
+        nb.pack(fill="both", expand=True)
         self.opt_vars = {}
-        box.columnconfigure(1, weight=1)
+        hint_font = ("Segoe UI", 9)
 
-        def row(r, title):
-            ttk.Label(box, text=title).grid(row=r, column=0, sticky="w", pady=2)
-            f = ttk.Frame(box)
-            f.grid(row=r, column=1, sticky="ew", pady=2)
+        def tab(title):
+            f = ttk.Frame(nb, padding=(12, 8))
+            nb.add(f, text=title)
             return f
 
-        for r, title, keys in ((0, _("Timer :"), (("auto_reset", _("Reset auto (NEW GAME)")),
-                                                   ("auto_start", _("Demarrer le timer (NEW GAME)")),
-                                                   ("race", _("Mode race (ni reset ni depart auto)")))),
-                               (1, _("Splits :"), (("split_first_loss", _("Split 1re defaite (Heishin 1)")),
-                                                    ("split_farm_v2", _("Split fin de farm")),
-                                                    ("all_duelists", _("All Duelists (DMK + Heishin en Free Duel)"))))):
-            line = row(r, title)
-            for key, text in keys:
-                v = tk.BooleanVar(value=self.tracker.options[key])
-                v.trace_add("write", lambda *_a, k=key, var=v: self._set_option(k, var.get()))
-                ttk.Checkbutton(line, text=text, variable=v).pack(side="left", padx=4)
-                self.opt_vars[key] = v
+        def section(parent, title, first=False):
+            ttk.Label(parent, text=title, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0 if first else 12, 2))
 
-        # Chargement d'une sauvegarde du jeu (LOAD) : les duels rejoues ne doivent pas
-        # splitter une 2e fois.
-        load = row(2, _("LOAD d'une save :"))
+        def hint(parent, text):
+            ttk.Label(parent, text=text, foreground="#666", font=hint_font, wraplength=470,
+                      justify="left").pack(anchor="w", padx=(24, 0), pady=(0, 4))
+
+        def option(parent, key, text, why):
+            v = tk.BooleanVar(value=self.tracker.options[key])
+            v.trace_add("write", lambda *_a, k=key, var=v: self._set_option(k, var.get()))
+            ttk.Checkbutton(parent, text=text, variable=v).pack(anchor="w")
+            hint(parent, why)
+            self.opt_vars[key] = v
+
+        # --- Fonctions : chaque partie de l'outil peut etre coupee ---------------------------
+        fn = tab(_("Fonctions"))
+        section(fn, _("Fonctions de l'outil"), first=True)
+        ttk.Checkbutton(fn, text=_("Deck tracker"), variable=self.deck_auto).pack(anchor="w")
+        hint(fn, _("Lit le deck sur les ecrans DECK / CHEST et remplit les compteurs du Final 6."))
+        self.feature_vars = {}
+        for key, text, why in (
+                ("splitter", _("Splitter"),
+                 _("Envoie depart, splits et reset a LiveSplit. Coupe : le timer se gere a la main.")),
+                ("f6_calc", _("Calculs Final 6"),
+                 _("Chances de victoire contre chaque boss (tableur d'Exarion). Coupe : le tableur n'est pas charge.")),
+                ("history", _("Historique des duels"),
+                 _("Rang, temps et ecart au record de chaque duel de la run.")),
+                ("stars", _("Etoiles"),
+                 _("Total d'etoiles (starchips) de la run, dans le panneau et la fenetre Final 6."))):
+            v = tk.BooleanVar(value=self.feature(key))
+            v.trace_add("write", lambda *_a, k=key, var=v: self._set_feature(k, var.get()))
+            ttk.Checkbutton(fn, text=text, variable=v).pack(anchor="w")
+            hint(fn, why)
+            self.feature_vars[key] = v
+
+        # --- Timer et splits --------------------------------------------------------------
+        run = tab(_("Timer et splits"))
+        section(run, _("Timer"), first=True)
+        option(run, "auto_reset", _("Reset auto (NEW GAME)"),
+               _("Remet LiveSplit a zero quand tu valides NEW GAME."))
+        option(run, "auto_start", _("Demarrer le timer (NEW GAME)"),
+               _("Lance le timer au meme moment."))
+        option(run, "race", _("Mode race (ni reset ni depart auto)"),
+               _("Pour une course : l'outil n'envoie plus ni reset ni depart, tu les fais toi-meme."))
+        section(run, _("Splits"))
+        option(run, "split_first_loss", _("Split 1re defaite (Heishin 1)"),
+               _("Split sur la defaite forcee contre Heishin, en plus d'un split par victoire de campagne."))
+        option(run, "split_farm_v2", _("Split fin de farm"),
+               _("Split en quittant le Free Duel (retour au menu)."))
+        option(run, "all_duelists", _("All Duelists (DMK + Heishin en Free Duel)"),
+               _("La 1re victoire en Free Duel contre Duel Master K et contre Heishin splitte comme une victoire de campagne."))
+        # Chargement d'une sauvegarde du jeu (LOAD) : les duels rejoues ne doivent pas splitter une 2e fois.
+        section(run, _("LOAD d'une save"))
+        hint_top = ttk.Label(run, text=_("Apres un LOAD, les duels deja faits depuis la save vont etre rejoues :"),
+                             foreground="#666", font=hint_font)
+        hint_top.pack(anchor="w", pady=(0, 2))
         self.load_mode = tk.StringVar(value=self.tracker.options.get("load_mode", "undo"))
         self.load_mode.trace_add("write", lambda *_a: self._set_option("load_mode", self.load_mode.get()))
-        ttk.Radiobutton(load, text=_("1 : annuler les splits faits depuis la save (Undo)"),
-                        value="undo", variable=self.load_mode).pack(side="left", padx=4)
-        ttk.Radiobutton(load, text=_("2 : ne pas compter les splits des duels rejoues"),
-                        value="skip", variable=self.load_mode).pack(side="left", padx=4)
+        ttk.Radiobutton(run, text=_("1 : annuler les splits faits depuis la save (Undo)"),
+                        value="undo", variable=self.load_mode).pack(anchor="w")
+        ttk.Radiobutton(run, text=_("2 : ne pas compter les splits des duels rejoues"),
+                        value="skip", variable=self.load_mode).pack(anchor="w")
 
-        # Mode de liaison avec LiveSplit : script .asl (recommande) ou serveur TCP.
-        ls = row(3, _("LiveSplit :"))
+        # --- LiveSplit --------------------------------------------------------------------
+        ls = tab("LiveSplit")
         self.ls_mode = tk.StringVar(value=self.cfg["livesplit_mode"])
         self.ls_mode.trace_add("write", lambda *_a: self._set_ls_mode())
         self.host = tk.StringVar(value=self.cfg["host"])
         self.port = tk.StringVar(value=str(self.cfg["port"]))
-        ttk.Radiobutton(ls, text="Script FMSpeedTool.asl", value="script",
-                        variable=self.ls_mode).pack(side="left", padx=4)
-        ttk.Radiobutton(ls, text="TCP", value="tcp", variable=self.ls_mode).pack(side="left", padx=4)
-        ttk.Radiobutton(ls, text="LiveSplit One", value="one",
-                        variable=self.ls_mode).pack(side="left", padx=(4, 12))
-        ttk.Label(ls, text="TCP (Control > Start TCP Server) :").pack(side="left", padx=4)
-        ttk.Entry(ls, textvariable=self.host, width=10).pack(side="left", padx=2)
-        ttk.Entry(ls, textvariable=self.port, width=6).pack(side="left")
-        ttk.Button(ls, text=_("Connecter LiveSplit"), command=self._connect_livesplit).pack(side="left", padx=4)
-        ttk.Button(ls, text=_("Tester split"), command=lambda: self._ls_cmd("split")).pack(side="left")
+        section(ls, _("Liaison avec LiveSplit"), first=True)
+        ttk.Radiobutton(ls, text=_("Script FMSpeedTool.asl (recommande)"), value="script",
+                        variable=self.ls_mode).pack(anchor="w")
+        hint(ls, _("LiveSplit > Edit Layout > + > Control > Scriptable Auto Splitter, puis choisir FMSpeedTool.asl."))
+        ttk.Radiobutton(ls, text="TCP", value="tcp", variable=self.ls_mode).pack(anchor="w")
+        hint(ls, _("Solution de secours : clic droit dans LiveSplit > Control > Start TCP Server."))
+        tcp = ttk.Frame(ls)
+        tcp.pack(anchor="w", padx=(24, 0), pady=(0, 6))
+        ttk.Label(tcp, text=_("Adresse :")).pack(side="left")
+        self.tcp_widgets = [ttk.Entry(tcp, textvariable=self.host, width=12),
+                            ttk.Entry(tcp, textvariable=self.port, width=6),
+                            ttk.Button(tcp, text=_("Connecter LiveSplit"), command=self._connect_livesplit)]
+        self.tcp_widgets[0].pack(side="left", padx=4)
+        self.tcp_widgets[1].pack(side="left")
+        self.tcp_widgets[2].pack(side="left", padx=6)
+        ttk.Radiobutton(ls, text="LiveSplit One", value="one", variable=self.ls_mode).pack(anchor="w")
+        hint(ls, _("Web ou bureau, aussi sur Linux et Mac : Parametres > Connexion au serveur (adresse ecrite dans le journal)."))
+        section(ls, _("Essai"))
+        ttk.Button(ls, text=_("Tester split"), command=lambda: self._ls_cmd("split")).pack(anchor="w")
+        hint(ls, _("Envoie un split a LiveSplit pour verifier la liaison."))
+        self._tcp_state()
 
-        misc = ttk.Frame(box)
-        misc.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        # --- General ----------------------------------------------------------------------
+        gen = tab(_("General"))
+        section(gen, _("Detection"), first=True)
         self.audio_var = tk.BooleanVar(value=self.cfg.get("use_audio", True))
         self.audio_var.trace_add("write", lambda *_a: self._set_audio())
-        ttk.Checkbutton(misc, text=_("Son (fusion / equipement)"), variable=self.audio_var).pack(side="left", padx=4)
+        ttk.Checkbutton(gen, text=_("Son (fusion / equipement)"), variable=self.audio_var).pack(anchor="w")
+        hint(gen, _("Le son du jeu tranche entre fusion et equipement. Seul le son de l'emulateur est ecoute."))
+        section(gen, _("Logiciel"))
         self.update_var = tk.BooleanVar(value=self.cfg.get("check_updates", True))
         self.update_var.trace_add("write", lambda *_a: self._set_cfg("check_updates", self.update_var.get()))
-        ttk.Checkbutton(misc, text=_("Chercher les mises a jour"), variable=self.update_var).pack(side="left", padx=4)
+        ttk.Checkbutton(gen, text=_("Chercher les mises a jour"), variable=self.update_var).pack(anchor="w")
+        hint(gen, _("Au lancement, une barre propose la nouvelle version si elle existe."))
         # Langue : fichiers lang/<code>.json (voir i18n.py) ; change au redemarrage.
         self.langs = i18n.available()
         names = sorted(self.langs.values())
         self.lang_var = tk.StringVar(value=self.langs.get(i18n.current, i18n.current))
-        ttk.Label(misc, text="Langue / Language :").pack(side="left", padx=(24, 4))
-        lang_box = ttk.Combobox(misc, textvariable=self.lang_var, values=names, state="readonly", width=12)
+        lang = ttk.Frame(gen)
+        lang.pack(anchor="w", pady=(6, 0))
+        ttk.Label(lang, text="Langue / Language :").pack(side="left", padx=(0, 6))
+        lang_box = ttk.Combobox(lang, textvariable=self.lang_var, values=names, state="readonly", width=14)
         lang_box.pack(side="left")
         lang_box.bind("<<ComboboxSelected>>", lambda e: self._set_language())
-        ttk.Button(misc, text=_("Mots de passe utiles"),
-                   command=lambda: self._set_pw_manual(True)).pack(side="right", padx=4)
+        hint(gen, _("Prise en compte au redemarrage."))
+        section(gen, _("Aide"))
+        ttk.Button(gen, text=_("Mots de passe utiles"),
+                   command=lambda: self._set_pw_manual(True)).pack(anchor="w")
+
+        ttk.Button(win, text=_("Fermer"), command=win.withdraw).pack(side="right", padx=8, pady=(0, 8))
+
+    def feature(self, key):
+        """Fonction activee (Parametres > Fonctions) ?"""
+        return bool(self.cfg.get("features", {}).get(key, True))
+
+    def _set_feature(self, key, on):
+        self.cfg.setdefault("features", {})[key] = on
+        self._save_config()
+        self._log(_("{name} : {state}", name=_(FEATURE_NAMES.get(key, key)),
+                    state=_("active") if on else _("coupe")))
+        if key == "f6_calc":
+            if not on:
+                if isinstance(self.f6, f6calc.F6Process):
+                    self.f6.close()
+                self.f6, self._f6_result = None, None
+                for v in self.f6_each.values():
+                    v.set("-")
+                self._update_f6_window()
+            self._update_f6()
+        self._show_features()
+
+    def _show_features(self):
+        """Panneaux des fonctions coupees caches (Historique, Etoiles)."""
+        if not hasattr(self, "hist_box"):
+            return
+        for frame, key in ((self.stars_row, "stars"), (self.hist_box, "history")):
+            if self.feature(key) and not frame.winfo_manager():
+                kw = dict(fill="x", pady=(0, 4)) if key == "stars" else dict(fill="both", expand=True)
+                first = self.hist_box if key == "stars" and self.hist_box.winfo_manager() else self.journal_label
+                frame.pack(before=first, **kw)
+            elif not self.feature(key) and frame.winfo_manager():
+                frame.pack_forget()
+        if self.f6_window is not None and self.f6_window.stars_enabled != self.feature("stars"):
+            self.f6_window.stars_enabled = self.feature("stars")
+            self.f6_window.build()
+
+    def _tcp_state(self):
+        """Adresse et bouton Connecter : utilisables seulement en mode TCP."""
+        state = "normal" if self.ls_mode.get() == "tcp" else "disabled"
+        for w in getattr(self, "tcp_widgets", ()):
+            w.configure(state=state)
+
+    def _open_settings(self):
+        win = self.settings_win
+        if win.state() == "withdrawn":
+            # Pres du bouton : au centre de la fenetre principale.
+            self.root.update_idletasks()
+            win.update_idletasks()
+            x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_reqwidth()) // 2
+            y = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_reqheight()) // 2
+            win.geometry(f"+{max(0, x)}+{max(0, y)}")
+            win.deiconify()
+        win.lift()
+        win.focus_set()
 
     def _setup_audio(self):
         """Le son du jeu (ePSXe seul) tranche entre fusion et equipement apres un flash."""
@@ -667,6 +787,7 @@ class App:
     def _set_ls_mode(self):
         self.cfg["livesplit_mode"] = self.ls_mode.get()
         self._save_config()
+        self._tcp_state()
         mode = self.cfg["livesplit_mode"]
         if mode == "one":
             self._start_one_server()
@@ -833,24 +954,28 @@ class App:
     def _build_log(self, box):
         # Total d'etoiles (starchips) de la run : gagnees en fin de duel, achats deduits ;
         # lu directement sur l'ecran PASSWORD du jeu. + / - pour corriger a la main.
-        stars = ttk.Frame(box)
+        stars = self.stars_row = ttk.Frame(box)
         stars.pack(fill="x", pady=(0, 4))
         self.stars_text = tk.StringVar(value="")
         ttk.Label(stars, textvariable=self.stars_text, font=("Segoe UI", 13, "bold")).pack(side="left")
         ttk.Button(stars, text="+", width=2, command=lambda: self._adjust_stars(1)).pack(side="right")
         ttk.Button(stars, text="-", width=2, command=lambda: self._adjust_stars(-1)).pack(side="right")
-        ttk.Label(box, text=_("Rang de chaque duel de la run")).pack(anchor="w")
+        hist = self.hist_box = ttk.Frame(box)
+        hist.pack(fill="both", expand=True)
+        ttk.Label(hist, text=_("Rang de chaque duel de la run")).pack(anchor="w")
         cols = ("n", "adv", "mode", "res", "rang", "temps", "best")
-        self.hist = ttk.Treeview(box, columns=cols, show="headings", height=8)
+        self.hist = ttk.Treeview(hist, columns=cols, show="headings", height=8)
         for c, title, w in zip(cols, ("#", _("Adversaire"), _("Mode"), _("Resultat"), _("Rang"), _("Temps"),
                                       _("Ecart")), (28, 95, 70, 62, 72, 44, 50)):
             self.hist.heading(c, text=title)
             self.hist.column(c, width=w, anchor="w")
         self.hist.pack(fill="both", expand=True)
         self._hist_shown = 0
-        ttk.Label(box, text=_("Journal")).pack(anchor="w", pady=(4, 0))
+        self.journal_label = ttk.Label(box, text=_("Journal"))
+        self.journal_label.pack(anchor="w", pady=(4, 0))
         self.log = tk.Listbox(box, height=6)
         self.log.pack(fill="both", expand=True)
+        self._show_features()
 
     def _adjust_stars(self, d):
         with self.worker.lock:
@@ -868,6 +993,8 @@ class App:
             self.f6_window.set_stars(n)
 
     def _refresh_history(self):
+        if not self.feature("history"):
+            return                        # rattrape les duels manques quand on le remet
         h = self.tracker.history
         if len(h) < self._hist_shown:   # nouvelle run
             self.hist.delete(*self.hist.get_children())
@@ -981,9 +1108,17 @@ class App:
         for stat, (val, pts, nxt) in self.rank_rows.items():
             m = tr.manual[stat]
             val.set(f"{s[stat]}" + ("*" if m else ""))
-            pts.set(f"{fmlogic.stat_points(stat, s[stat]):+d}")
+            # En soustraction depuis 101 : 0 au meilleur palier, puis des pertes.
+            loss = fmlogic.stat_loss(stat, s[stat])
+            pts.set(f"{loss:d}")
             n = fmlogic.next_threshold(stat, s[stat])
-            nxt.set(_("a {value} : {points}", value=n[0], points=f"{n[1]:+d}") if n else "")
+            if n:
+                after = fmlogic.stat_loss(stat, n[0])
+                # Palier suivant : ce qu'il fait perdre en plus, et la perte totale de la stat.
+                nxt.set(_("a {value} : {step} ({total})", value=n[0], step=f"{after - loss:d}",
+                          total=f"{after:d}"))
+            else:
+                nxt.set("")
         total = fmlogic.score(s)
         duel_key = (tr.in_duel, tr.opponent)
         if duel_key != getattr(self, "_last_duel_key", None):
@@ -1061,6 +1196,23 @@ class App:
         ttk.Button(links, textvariable=self.f6_window_text,
                    command=lambda: self.f6_window_var.set(not self.f6_window_var.get())).pack(
             side="left", fill="x", expand=True)
+        self.deck_only_text = tk.StringVar()
+        ttk.Button(links, textvariable=self.deck_only_text, command=self._toggle_deck_only).pack(
+            side="left", padx=(4, 0))
+        # Ce que montre la fenetre Final 6 : chances contre les boss, etoiles, rang du duel ;
+        # "Deck seul" les cache d'un coup (ne reste que le deck).
+        self.f6_window = None
+        shows = ttk.Frame(box)
+        shows.pack(fill="x")
+        ttk.Label(shows, text=_("Fenetre :")).pack(side="left")
+        self.f6_show_vars = {}
+        for key, text in (("show_bosses", _("Chances Final 6")), ("show_stars", _("Etoiles")),
+                          ("show_rank", _("Rang du duel"))):
+            v = tk.BooleanVar(value=self._f6_view()[key])
+            ttk.Checkbutton(shows, text=text, variable=v,
+                            command=lambda k=key, var=v: self._set_f6_show({k: var.get()})).pack(side="left", padx=3)
+            self.f6_show_vars[key] = v
+        self._sync_f6_shows()
         self.f6_window = None
         self._f6_result = None
         self.f6_window_var.trace_add("write", lambda *_a: self._show_f6_window(self.f6_window_var.get()))
@@ -1071,13 +1223,19 @@ class App:
             v.trace_add("write", lambda *_a: self._schedule_f6())
         # Tableur d'Exarion dans un processus a part : son chargement (~15 s) figeait
         # l'interface par a-coups. Sinon (processus impossible), dans un thread comme avant.
+        # Calcul coupe (Parametres > Fonctions) : le tableur n'est pas charge.
+        self.f6 = None
+        if self.feature("f6_calc"):
+            self._start_f6()
+        self._f6_job = None
+
+    def _start_f6(self):
         model = os.path.join(BASE_DIR, "assets", "f6_model.xlsx")
         try:
             self.f6 = f6calc.F6Process(model)
         except Exception:
             self.f6 = f6calc.F6Calculator(model)
             threading.Thread(target=self._load_f6, daemon=True).start()
-        self._f6_job = None
 
     def _reset_deck(self):
         """Deck oublie (compteurs du Final 6 a 0) : relu en parcourant la liste du deck.
@@ -1119,6 +1277,9 @@ class App:
         self.root.after(0, self._update_f6)
 
     def _schedule_f6(self):
+        # Cartes affichees tout de suite dans la fenetre Final 6 ; seuls les % attendent le
+        # calcul (avant, la carte ajoutee n'apparaissait qu'avec le resultat du tableur).
+        self._update_f6_window()
         if self._f6_job:
             self.root.after_cancel(self._f6_job)
         self._f6_job = self.root.after(250, self._update_f6)
@@ -1149,6 +1310,12 @@ class App:
                             if len(equips) > 6 else "")
         equips = kept
         self._save_config()
+        if not self.feature("f6_calc"):
+            self.f6_total.set(_("Calcul Final 6 coupe (Parametres > Fonctions)"))
+            return
+        if self.f6 is None:
+            self._start_f6()              # recalcule quand le tableur est pret
+            return
         if self.f6.error:
             self.f6_total.set(_("Tableur indisponible : utilise le site"))
             if not getattr(self, "_f6_error_logged", False):
@@ -1215,7 +1382,8 @@ class App:
                 self.root, os.path.join(BASE_DIR, "assets", "f6"),
                 on_dark_hole=lambda: self.dark_hole.set(not self.dark_hole.get()),
                 on_close=self._f6_window_closed, geometry=self.cfg.get("f6_window_geometry"),
-                view=self.cfg.get("f6_view"), on_view=self._f6_view_changed)
+                view=self.cfg.get("f6_view"), on_view=self._f6_view_changed,
+                stars_enabled=self.feature("stars"))
             self.f6_window.set_stars(self.tracker.stars)
             self._update_f6_window()
         elif not show and self.f6_window is not None:
@@ -1227,6 +1395,37 @@ class App:
     def _f6_view_changed(self, view):
         self.cfg["f6_view"] = view
         self._save_config()
+        self._sync_f6_shows()             # reglage change au clic droit dans la fenetre
+
+    F6_SHOWS = ("show_bosses", "show_stars", "show_rank")
+
+    def _f6_view(self):
+        return self.f6_window.view if self.f6_window is not None else f6window.clean_view(self.cfg.get("f6_view"))
+
+    def _set_f6_show(self, changes):
+        """Cases montrees par la fenetre Final 6 (ouverte ou non : garde pour la prochaine fois)."""
+        if self.f6_window is not None:
+            for k, val in changes.items():
+                self.f6_window.view[k] = val
+            self.f6_window._changed()     # reconstruit puis enregistre (on_view)
+        else:
+            view = f6window.clean_view(self.cfg.get("f6_view"))
+            view.update(changes)
+            self.cfg["f6_view"] = view
+            self._save_config()
+        self._sync_f6_shows(changes)
+
+    def _sync_f6_shows(self, view=None):
+        view = {**self._f6_view(), **(view or {})}
+        for k, var in self.f6_show_vars.items():
+            if var.get() != view[k]:
+                var.set(view[k])
+        deck_only = not any(view[k] for k in self.F6_SHOWS)
+        self.deck_only_text.set(_("Tout afficher") if deck_only else _("Deck seul"))
+
+    def _toggle_deck_only(self):
+        deck_only = not any(self._f6_view()[k] for k in self.F6_SHOWS)
+        self._set_f6_show({k: deck_only for k in self.F6_SHOWS})
 
     def _f6_window_closed(self, geometry):
         """Fenetre fermee (croix ou bouton) : sa place est gardee pour la prochaine fois."""
@@ -1293,6 +1492,8 @@ class App:
     def _tick(self):
         while not self.worker.events.empty():
             kind, msg = self.worker.events.get()
+            if kind == "stars" and not self.feature("stars"):
+                continue
             self._log(msg)
         tr = self.tracker
         hud = tr.hud

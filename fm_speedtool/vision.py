@@ -889,6 +889,19 @@ def hand_back(img):
     return float(cv2.matchTemplate(gray, tpl, cv2.TM_CCOEFF_NORMED).max())
 
 
+def slot_taken(img):
+    """Vue rapprochee du choix de la case (main visible en bas) : la barre noire entre le
+    terrain et la main affiche le nom de la carte deja posee sous le curseur, et reste vide
+    sur une case libre. Une carte jouee sur une case occupee (fusion, remplacement) arrive
+    face visible : ce n'est pas une pose face cachee. None hors de cette vue (barre absente).
+    ePSXe du 17/12 (pixels > 100) : 0 % sur case vide, 5,2 % pour Umi (nom court), 10,6 % pour
+    Skull Knight ; au seuil 180, Umi n'avait que 0,9 % et passait sous le seuil en direct."""
+    bar = cv2.cvtColor(img[254:288, 30:610], cv2.COLOR_BGR2GRAY)
+    if float(np.median(bar)) > 40:
+        return None
+    return float((bar > 100).mean()) > 0.01
+
+
 def board_zoom(img):
     """Vue rapprochee du terrain apres une pose validee : le haut de l'ecran
     (noir pendant le choix de la carte) est rempli par le terrain.

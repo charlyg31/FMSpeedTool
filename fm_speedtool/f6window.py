@@ -99,7 +99,8 @@ def _font(size):
 
 
 class F6Window:
-    def __init__(self, root, folder, on_dark_hole, on_close, geometry=None, view=None, on_view=None):
+    def __init__(self, root, folder, on_dark_hole, on_close, geometry=None, view=None, on_view=None,
+                 stars_enabled=True):
         self.folder = folder
         self.on_dark_hole = on_dark_hole
         self.on_close = on_close
@@ -122,6 +123,7 @@ class F6Window:
         self._hover = None
         self.body = None
         self.rank_win = None          # fenetre a part du rang (reglage "rank_window")
+        self.stars_enabled = stars_enabled    # fonction Etoiles coupee : pas de case
         self.build()
 
     # --- construction -----------------------------------------------------------------------
@@ -143,7 +145,7 @@ class F6Window:
         pad = self.s(4)
         main = self.body
         rank_here = v["show_rank"] and not v["rank_window"]
-        stars_here = v["show_stars"]
+        stars_here = v["show_stars"] and self.stars_enabled
         if boss_cols == 7:
             boss_cols += rank_here + stars_here   # rang et etoiles a cote des 7 boss, meme ligne
         self.rank_labels = None

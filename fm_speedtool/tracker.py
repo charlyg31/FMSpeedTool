@@ -146,6 +146,7 @@ class Tracker:
         self.facedown_sure = False        # dos vu a la fin de l'ecran d'orientation
         self.facedown_hand = None         # meilleur score du dos de carte dans la main pendant la vue rapprochee
         self.facedown_hand_done = False   # premiere vue rapprochee finie : score fige
+        self.facedown_taken = None        # case visee deja occupee (derniere vue avec la main)
         self.reveal_until = 0.0           # flash vu : on attend la grande carte
         self.equip_until = 0.0
         self.last_flash = -1e9
@@ -945,6 +946,7 @@ class Tracker:
             self.facedown_until = now + PLACE_CONFIRM
             self.facedown_hand = None
             self.facedown_hand_done = False
+            self.facedown_taken = None
         # Orientation validee : la camera zoome sur le terrain pour choisir la case
         # (des l'image de sortie, a 4 img/s).
         if self.facedown_until:
@@ -954,6 +956,8 @@ class Tracker:
                 self.facedown_until = 0.0
                 self.facedown_zoom = True
                 self.facedown_hand = vision.hand_back(img)
+                self.facedown_taken = None
+                self.facedown_taken_last = vision.slot_taken(img)
         # Case choisie : la vue rapprochee se termine sur le terrain. Annulee (rond) :
         # l'ecran d'orientation revient juste apres, la carte n'est pas posee.
         if self.facedown_zoom:
@@ -964,6 +968,13 @@ class Tracker:
                 self.facedown_confirm_at = None
                 if not self.facedown_hand_done:
                     self.facedown_hand = max(self.facedown_hand or 0.0, vision.hand_back(img))
+                    # Case sous le curseur au moment de valider : la derniere vue avec la main.
+                    # Deux images de suite identiques : l'image ou le terrain glisse sur la
+                    # barre (validation) ressemble a du texte (ePSXe du 17/12, 57,53 s).
+                    taken = vision.slot_taken(img)
+                    if taken is not None and taken == getattr(self, "facedown_taken_last", None):
+                        self.facedown_taken = taken
+                    self.facedown_taken_last = taken
             elif self.facedown_confirm_at is None:
                 # La main n'est lue que pendant la premiere vue rapprochee : l'animation d'une
                 # magie activee puis une attaque peuvent faire revenir une vue proche du terrain,
@@ -983,6 +994,11 @@ class Tracker:
                     down = False
                 else:
                     down = self.facedown_sure
+                if down and self.facedown_taken:
+                    # Jouee sur une carte deja posee : elle arrive face visible (fusion ou
+                    # remplacement), le jeu ne la compte pas comme pose face cachee.
+                    down = False
+                    self.on_event("info", _("Carte jouee sur une carte deja posee : pas une pose face cachee"))
                 if down:
                     self.stats["facedown"] += 1
                     self.on_event("stat", _("Pose face cachee +1"))

@@ -41,17 +41,17 @@ Outil de speedrun pour Yu-Gi-Oh! Forbidden Memories (US, 15 Card Mod) sur ePSXe.
 
 - **LiveSplit avec le script `FMSpeedTool.asl` (recommandé)** : voir la partie
   [LiveSplit : installer le script](#livesplit--installer-le-script-fmspeedtoolasl) juste en dessous.
-- **LiveSplit en TCP (secours)** : clic droit > Control > Start TCP Server, choisis « TCP » dans le
-  panneau Options, puis « Connecter LiveSplit ».
+- **LiveSplit en TCP (secours)** : clic droit > Control > Start TCP Server, choisis « TCP » dans
+  **Paramètres...** > onglet LiveSplit, puis « Connecter LiveSplit ».
 - **LiveSplit One** (web sur one.livesplit.org ou version de bureau ; marche aussi sous Linux et Mac) :
-  choisis « LiveSplit One » dans le panneau Options, puis dans LiveSplit One : Paramètres > Connexion
+  choisis « LiveSplit One » dans **Paramètres...** > onglet LiveSplit, puis dans LiveSplit One : Paramètres > Connexion
   au serveur > Se connecter, adresse `ws://localhost:16835` (rappelée dans la ligne d'état). Départ,
   splits, reset et retour en arrière au chargement d'une save sont envoyés par l'outil. La première
   fois, Chrome et Firefox demandent si one.livesplit.org peut « accéder à d'autres applis et services
   sur cet appareil » : clique sur Autoriser (dans Chrome, clique ensuite une seconde fois sur Se
   connecter). Ferme les paramètres de LiveSplit One pendant la run : il refuse les commandes tant
   qu'ils sont ouverts.
-- **Mode race** (panneau Options) : le logiciel n'envoie plus ni reset ni départ à LiveSplit ; tu
+- **Mode race** (**Paramètres...** > onglet Timer et splits) : le logiciel n'envoie plus ni reset ni départ à LiveSplit ; tu
   lances et remets le timer à zéro toi-même. Les splits restent automatiques.
 
 ## LiveSplit : installer le script FMSpeedTool.asl
@@ -86,7 +86,7 @@ tourner pendant la run.
 
    <img src="docs/images/asl_save.png" alt="Save Layout" width="170">
 
-7. Dans FM Speed Tool, panneau **Options** > LiveSplit : **Script FMSpeedTool.asl** (choix par défaut).
+7. Dans FM Speed Tool, **Paramètres...** > onglet **LiveSplit** : **Script FMSpeedTool.asl** (choix par défaut).
 8. Si tu avais activé un autre autosplitter pour Forbidden Memories (bouton *Activate* dans Edit Splits,
    ou un autre Scriptable Auto Splitter dans le layout), désactive-le ou retire-le : sinon chaque
    split compte deux fois.
@@ -97,7 +97,7 @@ appuie sur NEW GAME dans le jeu : le timer démarre. La ligne d'état de FM Spee
 
 **Si rien ne se passe**
 - Le timer ne démarre pas : vérifie que `FMSpeedTool.exe` n'a pas été renommé, que Start est coché
-  dans le script et que « Script FMSpeedTool.asl » est choisi dans les Options de FM Speed Tool.
+  dans le script et que « Script FMSpeedTool.asl » est choisi dans les Paramètres de FM Speed Tool.
   Le mode race empêche aussi le départ automatique.
 - Le timer se remet à zéro pendant une race : coche **Mode race** dans FM Speed Tool (ou décoche
   Reset dans le script).
@@ -214,7 +214,8 @@ Le bouton « Afficher la fenêtre Final 6 » (ou la case « Fenêtre Final 6 » 
 ou cache une fenêtre à part qui se remplit toute seule : les 6 boss et le
 Final 6 avec leur %, puis les cartes du deck en images avec leur nombre (grisées à 0). Clique sur la case
 Raigeki pour passer à Dark Hole. La fenêtre se capture dans OBS ; sa place est gardée et elle se rouvre au
-lancement. Clic droit dans la fenêtre pour la personnaliser : disposition (horizontale, large, carrée,
+lancement. Sous le bouton, les cases « Chances Final 6 », « Étoiles » et « Rang du duel » montrent ou cachent
+ces parties de la fenêtre ; « Deck seul » cache les trois d'un coup pour ne garder que le deck. Clic droit dans la fenêtre pour la personnaliser : disposition (horizontale, large, carrée,
 verticale, colonne étroite, boss à gauche), taille de 50 à 150 %, parties affichées (boss, rang du duel en cours,
 taux, noms, récap, cartes), cartes à 0 masquées, fond sombre ou vert (à rendre transparent dans OBS avec le filtre « Clé
 chromatique »), toujours au premier plan, masquer une case. La zone des cartes garde toujours la même
@@ -256,10 +257,13 @@ Pour traduire dans une autre langue :
 
 Les fichiers de langue livrés sont dans `fm_speedtool/lang`.
 
-## Options
+## Paramètres
 
-Le panneau Options regroupe le timer, les splits, le choix au LOAD d'une save (annuler ou ne
-pas compter les duels rejoués), la liaison LiveSplit (script ou TCP), le son du jeu, la langue et les mots de passe utiles.
+Le bouton **Paramètres...** (en bas à droite) ouvre la fenêtre des réglages, en quatre onglets, chaque
+option avec une ligne d'explication : **Fonctions** (deck tracker, splitter, calculs Final 6, historique
+des duels et étoiles, chacun peut être coupé), **Timer et splits** (reset et départ auto, mode race, splits,
+choix au LOAD d'une save : annuler ou ne pas compter les duels rejoués), **LiveSplit** (script, TCP ou
+LiveSplit One, test de split) et **Général** (son du jeu, mises à jour, langue, mots de passe utiles).
 Tes réglages vont dans `%APPDATA%\FMSpeedTool`. Si le logiciel plante, le fichier `crash.log` de ce
 dossier dit pourquoi : envoie-le avec ton retour.
 

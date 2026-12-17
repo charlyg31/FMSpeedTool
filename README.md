@@ -42,16 +42,16 @@ to the game, nothing modified in the game or the emulator.** Everything is shown
 
 - **LiveSplit with the `FMSpeedTool.asl` script (recommended)**: see
   [LiveSplit: installing the script](#livesplit-installing-the-fmspeedtoolasl-script) just below.
-- **LiveSplit over TCP (fallback)**: right click > Control > Start TCP Server, pick "TCP" in the
-  Options panel, then "Connect LiveSplit".
+- **LiveSplit over TCP (fallback)**: right click > Control > Start TCP Server, pick "TCP" in
+  **Settings...** > LiveSplit tab, then "Connect LiveSplit".
 - **LiveSplit One** (web at one.livesplit.org or desktop; works on Linux and Mac too): pick
-  "LiveSplit One" in the Options panel, then in LiveSplit One: Settings > Server Connection >
+  "LiveSplit One" in **Settings...** > LiveSplit tab, then in LiveSplit One: Settings > Server Connection >
   Connect, address `ws://localhost:16835` (shown in the status line). Start, splits, reset and
   undo after a save load are sent by the tool. The first time, Chrome and Firefox ask whether
   one.livesplit.org may "access other apps and services on this device": click Allow (in Chrome,
   then click Connect once more). Close the LiveSplit One settings during the run: it refuses
   commands while they are open.
-- **Race mode** (Options panel): the tool no longer sends any reset or start to LiveSplit; you
+- **Race mode** (**Settings...** > Timer and splits tab): the tool no longer sends any reset or start to LiveSplit; you
   start and reset the timer yourself. Splits stay automatic.
 
 ## LiveSplit: installing the FMSpeedTool.asl script
@@ -85,7 +85,7 @@ run during the run.
 
    <img src="docs/images/asl_save.png" alt="Save Layout" width="170">
 
-7. In FM Speed Tool, **Options** panel > LiveSplit: **Script FMSpeedTool.asl** (the default).
+7. In FM Speed Tool, **Settings...** > **LiveSplit** tab: **Script FMSpeedTool.asl** (the default).
 8. If you had turned on another autosplitter for Forbidden Memories (*Activate* button in Edit Splits,
    or another Scriptable Auto Splitter in the layout), turn it off or remove it: otherwise every
    split counts twice.
@@ -95,7 +95,7 @@ game: the timer starts. FM Speed Tool's status line shows "LiveSplit: .asl scrip
 
 **If nothing happens**
 - The timer does not start: check that `FMSpeedTool.exe` was not renamed, that Start is ticked in
-  the script and that "Script FMSpeedTool.asl" is chosen in FM Speed Tool's Options. Race mode
+  the script and that "Script FMSpeedTool.asl" is chosen in FM Speed Tool's Settings. Race mode
   also stops the automatic start.
 - The timer resets in the middle of a race: tick **Race mode** in FM Speed Tool (or untick Reset in
   the script).
@@ -206,6 +206,8 @@ spreadsheet has 6 equip slots, so with more than 6 the best 6 count.
 window that fills itself: the 6 bosses and the Final 6
 with their %, then the deck cards as pictures with their count (greyed at 0). Click the Raigeki tile to
 switch to Dark Hole. The window can be captured in OBS; its place is kept and it reopens at launch.
+Under the button, the "Final 6 chances", "Stars" and "Duel rank" boxes show or hide those parts of
+the window; "Deck only" hides all three at once to keep just the deck.
 Right click in the window to customize it: layout (horizontal, wide, square, vertical, narrow column,
 bosses left), size from 50 to 150 %, parts shown (bosses, current duel rank, rates,
 names, summary, cards), hide cards at 0,
@@ -248,10 +250,13 @@ To add a language:
 
 Shipped language files are in `fm_speedtool/lang`.
 
-## Options
+## Settings
 
-The Options panel holds the timer and split options, what to do when a save is loaded (undo or
-don't count the replayed duels), the LiveSplit link (script or TCP), the game sound, the language and the useful passwords.
+The **Settings...** button (bottom right) opens the settings window, in four tabs, each option with a
+line explaining it: **Features** (deck tracker, splitter, Final 6 calculations, duel history and star
+chips, each one can be turned off), **Timer and splits** (auto reset and start, race mode, splits, what to do when a save
+is loaded: undo or don't count the replayed duels), **LiveSplit** (script, TCP or LiveSplit One, split
+test) and **General** (game sound, updates, language, useful passwords).
 Your settings go to `%APPDATA%\FMSpeedTool`. If the tool crashes, the `crash.log` file in that
 folder says why: send it with your report.
 
