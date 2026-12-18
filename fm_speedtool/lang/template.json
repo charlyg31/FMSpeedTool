@@ -380,6 +380,16 @@
   "Supprimer la liste {name} ?": "",
   "Une categorie compte plusieurs cartes, une carte seule compte ses exemplaires. Chaque case se deplace ou se masque dans la fenetre Final 6. Le calcul du Final 6 n'en tient pas compte.": "",
   "any% est la liste d'origine : elle ne se modifie pas. \"Copier\" cree une nouvelle liste avec son contenu.": "",
-  "{name} (copie)": ""
+  "{name} (copie)": "",
+  "Carte : {name}": "",
+  "Choisis la carte d'acquisition (lue directement, sans fenetre a l'ecran) ou la fenetre qui affiche le jeu (projecteur OBS...).": "",
+  "Pour une carte d'acquisition, choisis son entree audio (ex. \"Game Capture HD60 S+\") : elle s'ecoute en meme temps qu'OBS.": "",
+  "Son du jeu :": "",
+  "carte d'acquisition deja utilisee par un autre programme (OBS ?)": "",
+  "carte d'acquisition introuvable": "",
+  "carte deja utilisee par un autre programme (OBS ?)": "",
+  "son du programme de la fenetre (rien avec une carte lue directement)": "",
+  "carte laissee a OBS : elle ne se partage pas (prends le projecteur OBS pour l'image)": "",
+  "Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio de la carte pour le son.": ""
  }
 }

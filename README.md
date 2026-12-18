@@ -117,6 +117,20 @@ restarts). The "Choose..." button changes it later. This window must stay visibl
 the game, with no overlay on top.
 
 <img src="docs/images/ps2_window_en.png" alt="PS2 window choice" width="560">
+
+**Capture card read directly (Windows):** the cards and cameras come first in that list ("Card: ...").
+The tool then reads the card itself, like OBS does, with no window on screen.
+- Many cards open in **only one program at a time**. The tool **never blocks OBS** (or Streamlabs,
+  XSplit...): it doesn't open the card while OBS is starting, and if OBS starts while the tool holds
+  the card, the tool lets it go at once (OBS takes a few seconds to load its sources). It then
+  opens the card again only if the card can be shared: Elgato "Multi App" cards (HD60 S, HD60 Pro,
+  4K60 Pro, Cam Link Pro...), or maybe other cards with Windows 11's "Let multiple apps use your
+  camera" option. The HD60 S+, HD60 X and Cam Link 4K have no Multi App: with OBS open, take the
+  image from an OBS projector.
+- **Game sound:** pick the card's audio input under "Game sound" (for example "Game Capture HD60
+  S+"). A recording device can be heard by several programs at once, so this works next to OBS
+  even when the image comes from an OBS projector. Without it, a card read directly has no sound
+  and the image alone tells fusion from equip.
 - **Automatic framing**: on the title menu (NEW GAME / LOAD...) or on the first duel, the tool
   sets the full framing (width and height) of your capture setup by itself, like for ePSXe
   ("Framing found" in the log). It is kept;

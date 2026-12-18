@@ -119,6 +119,20 @@ cette fenêtre » (le logiciel redémarre). Le bouton « Choisir... » permet d'
 Cette fenêtre doit rester visible et ne montrer que le jeu, sans incrustation par-dessus.
 
 <img src="docs/images/ps2_window_fr.png" alt="Choix de la fenêtre PS2" width="560">
+
+**Carte d'acquisition lue directement (Windows) :** les cartes et caméras sont en tête de cette liste
+(« Carte : ... »). Le logiciel lit alors la carte lui-même, comme OBS, sans fenêtre à l'écran.
+- Beaucoup de cartes ne s'ouvrent que dans **un seul programme à la fois**. Le logiciel **ne bloque
+  jamais OBS** (ni Streamlabs, XSplit...) : il n'ouvre pas la carte pendant qu'OBS démarre, et si
+  OBS se lance alors qu'il tient la carte, il la relâche aussitôt (OBS met quelques secondes à
+  charger ses sources). Il ne la rouvre ensuite que si elle se partage : cartes Elgato « Multi
+  App » (HD60 S, HD60 Pro, 4K60 Pro, Cam Link Pro...), ou peut-être d'autres avec l'option de
+  Windows 11 « Autoriser plusieurs applications à utiliser la caméra ». Les HD60 S+, HD60 X et Cam
+  Link 4K n'ont pas Multi App : avec OBS ouvert, prends l'image d'un projecteur OBS.
+- **Son du jeu :** choisis l'entrée audio de la carte dans « Son du jeu » (par exemple « Game
+  Capture HD60 S+ »). Un périphérique d'enregistrement peut être écouté par plusieurs programmes à
+  la fois : ça marche à côté d'OBS, même quand l'image vient d'un projecteur OBS. Sans lui, une
+  carte lue directement n'a pas de son et l'image seule tranche entre fusion et équipement.
 - **Cadrage automatique** : sur le menu de l'écran titre (NEW GAME / LOAD...) ou au premier duel,
   le logiciel cale tout seul le cadrage complet (largeur et hauteur) propre à ta carte
   d'acquisition, comme pour ePSXe (« Cadrage trouvé » dans le journal). Il est gardé ensuite ; « Recaler » le cherche à nouveau (après un changement de réglage).

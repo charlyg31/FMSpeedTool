@@ -23,6 +23,7 @@ import cv2  # noqa: E402
 
 import capture
 import catedit
+import devices
 import deckscreen
 import extras
 import f6calc
@@ -49,7 +50,7 @@ IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.41"                  # affichee dans le titre de la fenetre
+VERSION = "1.42"                  # affichee dans le titre de la fenetre
 
 # Fonctions qu'on peut couper (Parametres > Fonctions)
 FEATURE_NAMES = {"splitter": N_("Splitter"), "f6_calc": N_("Calculs Final 6"), "history": N_("Historique des duels"),
@@ -60,6 +61,9 @@ DEFAULT_CONFIG = {
     "language": "",               # "" = langue de Windows (francais ou anglais)
     "source": "epsxe",            # "epsxe", "duckstation" (emulateurs) ou "ps2" (carte d'acquisition)
     "ps2_window": "",             # titre de la fenetre qui affiche la PS2 (projecteur OBS...)
+                                  # ou "device:<nom>" : carte d'acquisition lue directement
+    "ps2_audio": "",              # PS2 : id du peripherique d'enregistrement de la carte ("" : son
+                                  # du programme de la fenetre)
     "ps2_framing": None,          # [dy, sy, dx, sx, complet] cadrage PS2 trouve (None : a chercher)
     "epsxe_framing": None,        # idem pour la fenetre ePSXe
     "use_audio": True,            # le son du jeu tranche entre fusion et equipement
@@ -479,7 +483,7 @@ class App:
         # Source du jeu (en haut a droite) : fenetre ePSXe, ou fenetre qui affiche la
         # PS2 (carte d'acquisition, projecteur OBS...).
         self.source = tk.StringVar(value=self.cfg.get("source", "epsxe"))
-        self.ps2_window = tk.StringVar(value=self.cfg.get("ps2_window", "") or _("(aucune)"))
+        self.ps2_window = tk.StringVar(value=self._ps2_label(self.cfg.get("ps2_window", "")))
         ttk.Button(top, text=_("Cadrage..."), command=self._open_framing).pack(side="right")
         self.ps2_recal = ttk.Button(top, text=_("Recaler"), command=self._recalibrate)
         self.ps2_recal.pack(side="right")
@@ -703,7 +707,9 @@ class App:
         try:
             import audio
             self.tracker.audio_clf = audio.Classifier(os.path.join(BASE_DIR, "assets", "audio_templates.npz"))
-            self.tracker.audio = audio.LiveSource()
+            # PS2 : son lu sur l'entree audio de la carte d'acquisition si elle est choisie.
+            device = self.cfg.get("ps2_audio") if self.cfg.get("source") == "ps2" else None
+            self.tracker.audio = audio.LiveSource(device)
         except Exception:
             self.tracker.audio = self.tracker.audio_clf = None
 
@@ -735,14 +741,25 @@ class App:
         if messagebox.askyesno("FM Speed Tool", _("Redemarrer maintenant pour changer de source ?")):
             self.restart()
 
+    @staticmethod
+    def _ps2_label(title):
+        if devices.is_device(title):
+            return _("Carte : {name}", name=devices.device_name(title))
+        return title or _("(aucune)")
+
     def _pick_ps2_window(self):
         viewers.WindowPicker(self, self._set_ps2_window)
 
     def _set_ps2_window(self, title):
         self.cfg["ps2_window"] = title
-        self.ps2_window.set(title)
+        self.ps2_window.set(self._ps2_label(title))
         self._save_config()
         self.worker.cap.set_source(title or "?")
+        if self.tracker.audio is not None:    # son : peut-etre l'entree audio de la carte
+            with self.worker.lock:
+                if self.tracker.audio.capture is not None:
+                    self.tracker.audio.capture.stop.set()
+                self._setup_audio()
         self._recalibrate()               # autre fenetre : bandes noires et cadrage a refaire
         self._log(_("Fenetre PS2 : {title}", title=title))
 
@@ -920,6 +937,12 @@ class App:
             return
         if w.cap.covered:
             why = _("fenetre du jeu RECOUVERTE par une autre fenetre")
+        elif getattr(w.cap, "device_error", None) == "occupe":
+            why = _("carte d'acquisition deja utilisee par un autre programme (OBS ?)")
+        elif getattr(w.cap, "device_error", None) == "obs":
+            why = _("carte laissee a OBS : elle ne se partage pas (prends le projecteur OBS pour l'image)")
+        elif getattr(w.cap, "device_error", None):
+            why = _("carte d'acquisition introuvable")
         else:
             why = _("fenetre du jeu introuvable ou reduite")
         text = "\u26a0 " + _("Image du jeu perdue ({why}) : rien n'est lu, aucun split ne partira.", why=why)
@@ -1566,6 +1589,8 @@ class App:
         hud = tr.hud
         if self.worker.cap.covered:
             win = _("RECOUVERTE par une autre fenetre (rien n'est lu)")
+        elif getattr(self.worker.cap, "device_error", None) in ("occupe", "obs"):
+            win = _("carte deja utilisee par un autre programme (OBS ?)")
         else:
             win = "OK" if self.worker.window_ok else _("introuvable")
         if self.cfg["livesplit_mode"] == "script":

@@ -380,6 +380,16 @@
   "Supprimer la liste {name} ?": "Excluir a lista {name}?",
   "Une categorie compte plusieurs cartes, une carte seule compte ses exemplaires. Chaque case se deplace ou se masque dans la fenetre Final 6. Le calcul du Final 6 n'en tient pas compte.": "Uma categoria conta várias cartas, uma carta única conta suas cópias. Cada quadro pode ser movido ou escondido na janela Final 6. O cálculo do Final 6 não os considera.",
   "any% est la liste d'origine : elle ne se modifie pas. \"Copier\" cree une nouvelle liste avec son contenu.": "any% é a lista padrão: ela não pode ser alterada. \"Copiar\" cria uma nova lista com o seu conteúdo.",
-  "{name} (copie)": "{name} (cópia)"
+  "{name} (copie)": "{name} (cópia)",
+  "Carte : {name}": "Placa: {name}",
+  "Choisis la carte d'acquisition (lue directement, sans fenetre a l'ecran) ou la fenetre qui affiche le jeu (projecteur OBS...).": "Escolha a placa de captura (lida diretamente, sem janela na tela) ou a janela que mostra o jogo (projetor do OBS...).",
+  "Pour une carte d'acquisition, choisis son entree audio (ex. \"Game Capture HD60 S+\") : elle s'ecoute en meme temps qu'OBS.": "Para uma placa de captura, escolha a entrada de áudio dela (ex.: \"Game Capture HD60 S+\"): ela é ouvida junto com o OBS.",
+  "Son du jeu :": "Som do jogo:",
+  "carte d'acquisition deja utilisee par un autre programme (OBS ?)": "placa de captura já usada por outro programa (OBS?)",
+  "carte d'acquisition introuvable": "placa de captura não encontrada",
+  "carte deja utilisee par un autre programme (OBS ?)": "placa já usada por outro programa (OBS?)",
+  "son du programme de la fenetre (rien avec une carte lue directement)": "som do programa da janela (nenhum com uma placa lida diretamente)",
+  "carte laissee a OBS : elle ne se partage pas (prends le projecteur OBS pour l'image)": "placa deixada para o OBS: ela não pode ser compartilhada (use o projetor do OBS para a imagem)",
+  "Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio de la carte pour le son.": "Esta placa está sendo usada pelo OBS (ou outro programa) e não pode ser compartilhada: a ferramenta a deixa para o OBS. Use o projetor do OBS para a imagem e a entrada de áudio da placa para o som."
  }
 }

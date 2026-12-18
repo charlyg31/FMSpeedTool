@@ -380,6 +380,16 @@
   "Supprimer la liste {name} ?": "Delete the list {name}?",
   "Une categorie compte plusieurs cartes, une carte seule compte ses exemplaires. Chaque case se deplace ou se masque dans la fenetre Final 6. Le calcul du Final 6 n'en tient pas compte.": "A category counts several cards, a single card counts its copies. Each tile can be moved or hidden in the Final 6 window. The Final 6 calculation ignores them.",
   "any% est la liste d'origine : elle ne se modifie pas. \"Copier\" cree une nouvelle liste avec son contenu.": "any% is the default list: it cannot be changed. \"Copy\" makes a new list with its content.",
-  "{name} (copie)": "{name} (copy)"
+  "{name} (copie)": "{name} (copy)",
+  "Carte : {name}": "Card: {name}",
+  "Choisis la carte d'acquisition (lue directement, sans fenetre a l'ecran) ou la fenetre qui affiche le jeu (projecteur OBS...).": "Choose the capture card (read directly, no window on screen) or the window that shows the game (OBS projector...).",
+  "Pour une carte d'acquisition, choisis son entree audio (ex. \"Game Capture HD60 S+\") : elle s'ecoute en meme temps qu'OBS.": "For a capture card, choose its audio input (e.g. \"Game Capture HD60 S+\"): it is heard at the same time as OBS.",
+  "Son du jeu :": "Game sound:",
+  "carte d'acquisition deja utilisee par un autre programme (OBS ?)": "capture card already used by another program (OBS?)",
+  "carte d'acquisition introuvable": "capture card not found",
+  "carte deja utilisee par un autre programme (OBS ?)": "card already used by another program (OBS?)",
+  "son du programme de la fenetre (rien avec une carte lue directement)": "sound of the window's program (none with a card read directly)",
+  "carte laissee a OBS : elle ne se partage pas (prends le projecteur OBS pour l'image)": "card left to OBS: it can't be shared (use the OBS projector for the image)",
+  "Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio de la carte pour le son.": "This card is used by OBS (or another program) and can't be shared: the tool leaves it to OBS. Use the OBS projector for the image and the card's audio input for the sound."
  }
 }

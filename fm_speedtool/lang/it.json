@@ -380,6 +380,16 @@
   "Supprimer la liste {name} ?": "Eliminare la lista {name}?",
   "Une categorie compte plusieurs cartes, une carte seule compte ses exemplaires. Chaque case se deplace ou se masque dans la fenetre Final 6. Le calcul du Final 6 n'en tient pas compte.": "Una categoria conta più carte, una carta singola conta le sue copie. Ogni casella si sposta o si nasconde nella finestra Final 6. Il calcolo del Final 6 non ne tiene conto.",
   "any% est la liste d'origine : elle ne se modifie pas. \"Copier\" cree une nouvelle liste avec son contenu.": "any% è la lista predefinita: non si può modificare. \"Copia\" crea una nuova lista con il suo contenuto.",
-  "{name} (copie)": "{name} (copia)"
+  "{name} (copie)": "{name} (copia)",
+  "Carte : {name}": "Scheda: {name}",
+  "Choisis la carte d'acquisition (lue directement, sans fenetre a l'ecran) ou la fenetre qui affiche le jeu (projecteur OBS...).": "Scegli la scheda di acquisizione (letta direttamente, senza finestra sullo schermo) o la finestra che mostra il gioco (proiettore OBS...).",
+  "Pour une carte d'acquisition, choisis son entree audio (ex. \"Game Capture HD60 S+\") : elle s'ecoute en meme temps qu'OBS.": "Per una scheda di acquisizione, scegli il suo ingresso audio (es. \"Game Capture HD60 S+\"): si ascolta insieme a OBS.",
+  "Son du jeu :": "Suono del gioco:",
+  "carte d'acquisition deja utilisee par un autre programme (OBS ?)": "scheda di acquisizione già usata da un altro programma (OBS?)",
+  "carte d'acquisition introuvable": "scheda di acquisizione non trovata",
+  "carte deja utilisee par un autre programme (OBS ?)": "scheda già usata da un altro programma (OBS?)",
+  "son du programme de la fenetre (rien avec une carte lue directement)": "suono del programma della finestra (nessuno con una scheda letta direttamente)",
+  "carte laissee a OBS : elle ne se partage pas (prends le projecteur OBS pour l'image)": "scheda lasciata a OBS: non si può condividere (usa il proiettore OBS per l'immagine)",
+  "Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio de la carte pour le son.": "Questa scheda è usata da OBS (o da un altro programma) e non si può condividere: lo strumento la lascia a OBS. Usa il proiettore OBS per l'immagine e l'ingresso audio della scheda per il suono."
  }
 }
