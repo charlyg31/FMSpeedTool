@@ -91,13 +91,102 @@ class FileSource:
     status = "fichier"
 
 
+# --- peripheriques d'enregistrement (son d'une carte d'acquisition) ----------------
+
+def _mmdevice_interfaces():
+    from comtypes import COMMETHOD, GUID, HRESULT, IUnknown
+
+    class PROPERTYKEY(ctypes.Structure):
+        _fields_ = [("fmtid", GUID), ("pid", wt.DWORD)]
+
+    class PROPVARIANT_S(ctypes.Structure):
+        _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort),
+                    ("r3", ctypes.c_ushort), ("val", ctypes.c_void_p), ("pad", ctypes.c_void_p)]
+
+    class IPropertyStore(IUnknown):
+        _iid_ = GUID("{886d8eeb-8cf2-4446-8d02-cdba1dbdcf99}")
+        _methods_ = [
+            COMMETHOD([], HRESULT, "GetCount", (["out"], ctypes.POINTER(wt.DWORD))),
+            COMMETHOD([], HRESULT, "GetAt", (["in"], wt.DWORD), (["in"], ctypes.c_void_p)),
+            COMMETHOD([], HRESULT, "GetValue", (["in"], ctypes.POINTER(PROPERTYKEY)),
+                      (["in"], ctypes.POINTER(PROPVARIANT_S))),
+        ]
+
+    class IMMDevice(IUnknown):
+        _iid_ = GUID("{D666063F-1587-4E43-81F1-B948E807363F}")
+        _methods_ = [
+            COMMETHOD([], HRESULT, "Activate", (["in"], ctypes.POINTER(GUID)), (["in"], wt.DWORD),
+                      (["in"], ctypes.c_void_p), (["out"], ctypes.POINTER(ctypes.POINTER(IUnknown)))),
+            COMMETHOD([], HRESULT, "OpenPropertyStore", (["in"], wt.DWORD),
+                      (["out"], ctypes.POINTER(ctypes.POINTER(IPropertyStore)))),
+            COMMETHOD([], HRESULT, "GetId", (["out"], ctypes.POINTER(ctypes.c_void_p))),
+            COMMETHOD([], HRESULT, "GetState", (["out"], ctypes.POINTER(wt.DWORD))),
+        ]
+
+    class IMMDeviceCollection(IUnknown):
+        _iid_ = GUID("{0BD7A1BE-7A1A-44DB-8397-CC5392387B5E}")
+        _methods_ = [
+            COMMETHOD([], HRESULT, "GetCount", (["out"], ctypes.POINTER(ctypes.c_uint))),
+            COMMETHOD([], HRESULT, "Item", (["in"], ctypes.c_uint), (["out"], ctypes.POINTER(ctypes.POINTER(IMMDevice)))),
+        ]
+
+    class IMMDeviceEnumerator(IUnknown):
+        _iid_ = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+        _methods_ = [
+            COMMETHOD([], HRESULT, "EnumAudioEndpoints", (["in"], ctypes.c_int), (["in"], wt.DWORD),
+                      (["out"], ctypes.POINTER(ctypes.POINTER(IMMDeviceCollection)))),
+            COMMETHOD([], HRESULT, "GetDefaultAudioEndpoint", (["in"], ctypes.c_int), (["in"], ctypes.c_int),
+                      (["out"], ctypes.POINTER(ctypes.POINTER(IMMDevice)))),
+            COMMETHOD([], HRESULT, "GetDevice", (["in"], wt.LPCWSTR), (["out"], ctypes.POINTER(ctypes.POINTER(IMMDevice)))),
+        ]
+
+    return PROPERTYKEY, PROPVARIANT_S, IMMDevice, IMMDeviceEnumerator
+
+
+def _enumerator():
+    import comtypes
+    from comtypes import GUID
+    try:
+        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+    except OSError:
+        pass
+    PROPERTYKEY, PROPVARIANT_S, IMMDevice, IMMDeviceEnumerator = _mmdevice_interfaces()
+    en = comtypes.CoCreateInstance(GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}"), IMMDeviceEnumerator)
+    return en, PROPERTYKEY, PROPVARIANT_S
+
+
+def list_inputs():
+    """Peripheriques d'enregistrement actifs : [(id, nom)] (micro, son d'une carte d'acquisition...)."""
+    try:
+        from comtypes import GUID
+        en, PROPERTYKEY, PROPVARIANT_S = _enumerator()
+        col = en.EnumAudioEndpoints(1, 1)                       # eCapture, DEVICE_STATE_ACTIVE
+        key = PROPERTYKEY(GUID("{a45c254e-df1c-4efd-8020-67d146a850e0}"), 14)   # FriendlyName
+        out = []
+        for i in range(col.GetCount()):
+            dev = col.Item(i)
+            p = dev.GetId()
+            did = ctypes.wstring_at(p)
+            ctypes.windll.ole32.CoTaskMemFree(ctypes.c_void_p(p))
+            pv = PROPVARIANT_S()
+            dev.OpenPropertyStore(0).GetValue(ctypes.byref(key), ctypes.byref(pv))
+            name = ctypes.wstring_at(pv.val) if pv.vt == 31 and pv.val else did
+            ctypes.windll.ole32.PropVariantClear(ctypes.byref(pv))
+            out.append((did, name))
+        return out
+    except Exception:
+        return []
+
+
 # --- capture du son d'un processus (WASAPI, Windows 10 2004+) ---------------------
 
 class _Capture:
     """Lit le son d'un processus (et de ses enfants) en continu."""
 
-    def __init__(self, pid, on_samples):
-        self.pid, self.on_samples = pid, on_samples
+    def __init__(self, pid, on_samples, device=None):
+        """pid : son d'un programme ; device : id d'un peripherique d'enregistrement (mode
+        partage : OBS peut l'utiliser en meme temps)."""
+        self.pid, self.on_samples, self.device = pid, on_samples, device
         self.stop = threading.Event()
         self.error = None
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -192,6 +281,12 @@ class _Capture:
             _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort),
                         ("r3", ctypes.c_ushort), ("blob", BLOB)]
 
+        if self.device:
+            en, _k, _v = _enumerator()
+            unk = en.GetDevice(self.device).Activate(ctypes.byref(IAudioClient._iid_), 23, None)   # CLSCTX_ALL
+            self._read(unk.QueryInterface(IAudioClient), IAudioCaptureClient, WAVEFORMATEX,
+                       0x00040000 | 0x80000000 | 0x08000000)                  # event, conversion
+            return
         params = ACTIVATION_PARAMS(1, PROCESS_LOOPBACK_PARAMS(self.pid, 0))   # processus + enfants
         pv = PROPVARIANT()
         pv.vt = 65                                                              # VT_BLOB
@@ -212,9 +307,11 @@ class _Capture:
         hr, unk = op.GetActivateResult()
         if hr != 0:
             raise OSError(f"activation du son refusee (0x{hr & 0xffffffff:08x})")
-        client = unk.QueryInterface(IAudioClient)
+        self._read(unk.QueryInterface(IAudioClient), IAudioCaptureClient, WAVEFORMATEX,
+                   0x00020000 | 0x00040000 | 0x80000000 | 0x08000000)          # loopback, event, conversion
+
+    def _read(self, client, IAudioCaptureClient, WAVEFORMATEX, flags):
         fmt = WAVEFORMATEX(1, 2, 44100, 44100 * 4, 4, 16, 0)                    # PCM 16 bits stereo
-        flags = 0x00020000 | 0x00040000 | 0x80000000 | 0x08000000                 # loopback, event, conversion
         client.Initialize(0, flags, 200000, 0, ctypes.byref(fmt), None)
         ev = ctypes.windll.kernel32.CreateEventW(None, False, False, None)
         client.SetEventHandle(ev)
@@ -246,16 +343,23 @@ class LiveSource:
 
     KEEP = 8.0                   # secondes gardees
 
-    def __init__(self):
+    def __init__(self, device=None):
+        """device : id d'un peripherique d'enregistrement (son de la carte d'acquisition) ;
+        None : son du programme de la fenetre du jeu."""
         self.lock = threading.Lock()
         self.chunks = deque()    # (t_fin, echantillons)
+        self.device = device or None
         self.pid = None
         self.capture = None
         self.last_sound = 0.0
 
     def follow(self, hwnd):
         """A appeler avec la fenetre du jeu : (re)lance la capture si le processus change."""
-        if not hwnd:
+        if self.device:
+            if self.capture is None:                                 # carte : une seule fois
+                self.capture = _Capture(None, self._push, device=self.device)
+            return
+        if not hwnd or isinstance(hwnd, str):     # image lue sur la carte, sans son choisi
             return
         pid = wt.DWORD()
         ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))

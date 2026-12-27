@@ -8,6 +8,8 @@ import time
 
 import numpy as np
 
+import devices
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -207,8 +209,16 @@ def _hidden(hwnd):
     return bool(cloaked.value) or bool(tool)
 
 
+def list_devices_info():
+    """Cartes d'acquisition (et cameras) lues directement : (cle, nom, "", 0, 0)."""
+    return [(devices.PREFIX + n, devices.PREFIX + n, "", 0, 0) for n in devices.list_video_devices()]
+
+
 def preview(hwnd):
-    """Image de la fenetre (meme recouverte : PrintWindow ; sinon copie de l'ecran), ou None."""
+    """Image de la fenetre (meme recouverte : PrintWindow ; sinon copie de l'ecran), ou None.
+    Carte d'acquisition ("device:<nom>") : derniere image de son lecteur."""
+    if devices.is_device(hwnd):
+        return devices.preview(devices.device_name(hwnd))
     try:
         img = _grab(hwnd, True)
         if img is None or img.max() < 8:          # rendu GPU que PrintWindow ne voit pas
@@ -465,6 +475,7 @@ class WindowCapture:
         self.covered = False
         self.hdr = False                  # ecran du jeu en HDR : copie GDI (DXGI delave l'image)
         self.hdr_checked = -1e9
+        self.reader = None                # carte d'acquisition lue directement (devices)
         try:
             self.dxgi = DxgiGrabber()
         except Exception:
@@ -480,7 +491,14 @@ class WindowCapture:
                 return target
         return wins[0][0] if wins else None
 
+    @property
+    def device_error(self):
+        """Carte lue directement : "occupe" (deja ouverte par un autre programme), "absent"."""
+        return self.reader.error if self.reader is not None else None
+
     def ensure_window(self):
+        if self.reader is not None:
+            return True
         if self.hwnd and user32.IsWindowVisible(self.hwnd):
             return True
         now = time.monotonic()
@@ -492,6 +510,8 @@ class WindowCapture:
 
     def reset(self):
         """Oublie la fenetre trouvee : elle est recherchee de nouveau (bouton Recaler)."""
+        if self.reader is not None:
+            return                        # carte lue directement : rien a rechercher
         self.hwnd = None
         self.next_search = 0.0
 
@@ -503,8 +523,18 @@ class WindowCapture:
             self.emulator = emulator
             self.hwnd = None
             self.next_search = 0.0
+            if self.reader is not None:
+                devices.release(self.reader)
+                self.reader = None
+            if devices.is_device(title):  # carte lue directement : pas de fenetre a l'ecran
+                self.reader = devices.reader(devices.device_name(title))
+                self.hwnd = title
 
     def grab(self):
+        if self.reader is not None:
+            self.covered = self.hdr = False
+            self.method = "carte"
+            return self.reader.latest()
         if not self.ensure_window() or user32.IsIconic(self.hwnd):
             return None
         self.covered = is_covered(self.hwnd)

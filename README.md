@@ -117,6 +117,20 @@ restarts). The "Choose..." button changes it later. This window must stay visibl
 the game, with no overlay on top.
 
 <img src="docs/images/ps2_window_en.png" alt="PS2 window choice" width="560">
+
+**Capture card read directly (Windows):** the cards and cameras come first in that list ("Card: ...").
+The tool then reads the card itself, like OBS does, with no window on screen.
+- Many cards open in **only one program at a time**. The tool **never blocks OBS** (or Streamlabs,
+  XSplit...): it doesn't open the card while OBS is starting, and if OBS starts while the tool holds
+  the card, the tool lets it go at once (OBS takes a few seconds to load its sources). It then
+  opens the card again only if the card can be shared: Elgato "Multi App" cards (HD60 S, HD60 Pro,
+  4K60 Pro, Cam Link Pro...), or maybe other cards with Windows 11's "Let multiple apps use your
+  camera" option. The HD60 S+, HD60 X and Cam Link 4K have no Multi App: with OBS open, take the
+  image from an OBS projector.
+- **Game sound:** pick the card's audio input under "Game sound" (for example "Game Capture HD60
+  S+"). A recording device can be heard by several programs at once, so this works next to OBS
+  even when the image comes from an OBS projector. Without it, a card read directly has no sound
+  and the image alone tells fusion from equip.
 - **Automatic framing**: on the title menu (NEW GAME / LOAD...) or on the first duel, the tool
   sets the full framing (width and height) of your capture setup by itself, like for ePSXe
   ("Framing found" in the log). It is kept;
@@ -192,6 +206,11 @@ ePSXe, 40/40 cards at that top speed (the tool analyses 58 to 60 frames/s on thi
 result as a slow read.
 Types and ATK come from the YGO-FM-FusionCalc database.
 
+**Lock the deck** (Final 6 panel): nothing read on screen changes the deck any more, not even loading a
+save. The counters can still be edited by hand, to compare win rates and decide where to farm;
+unlocking brings the deck read back. If you changed your deck in the game meanwhile, scroll its list
+once. A new game unlocks it.
+
 ## Final 6
 
 <img src="docs/images/final6_en.png" alt="Final 6 window" width="620">
@@ -250,7 +269,12 @@ The run's star chip total is shown at the top of the duel history and in a tile 
 window (can be hidden). Each win adds the stars shown on the RESULTS OF DUEL screen (rank D 1,
 C 2, B 3, A 4, S 5; estimated rank if it is not read). On the PASSWORD screen, the total shown by
 the game wins: purchases are taken off by themselves. A new game resets it to 0, loading a save
-goes back to the save's total; + / − to fix it by hand.
+goes back to the save's total; + / − to fix it by hand, **Reset** to put it back to 0.
+
+**New run...** (bottom of the window) resets the star chips, the duel history and the deck at once, for
+example between two races if NEW GAME was not seen. LiveSplit is not touched.
+In **race mode**, resetting the LiveSplit timer by hand does the same (except in the minute after a NEW
+GAME the tool saw). In script mode this needs this version's `FMSpeedTool.asl`.
 
 ## Language / translation
 

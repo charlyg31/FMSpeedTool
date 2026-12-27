@@ -119,6 +119,20 @@ cette fenêtre » (le logiciel redémarre). Le bouton « Choisir... » permet d'
 Cette fenêtre doit rester visible et ne montrer que le jeu, sans incrustation par-dessus.
 
 <img src="docs/images/ps2_window_fr.png" alt="Choix de la fenêtre PS2" width="560">
+
+**Carte d'acquisition lue directement (Windows) :** les cartes et caméras sont en tête de cette liste
+(« Carte : ... »). Le logiciel lit alors la carte lui-même, comme OBS, sans fenêtre à l'écran.
+- Beaucoup de cartes ne s'ouvrent que dans **un seul programme à la fois**. Le logiciel **ne bloque
+  jamais OBS** (ni Streamlabs, XSplit...) : il n'ouvre pas la carte pendant qu'OBS démarre, et si
+  OBS se lance alors qu'il tient la carte, il la relâche aussitôt (OBS met quelques secondes à
+  charger ses sources). Il ne la rouvre ensuite que si elle se partage : cartes Elgato « Multi
+  App » (HD60 S, HD60 Pro, 4K60 Pro, Cam Link Pro...), ou peut-être d'autres avec l'option de
+  Windows 11 « Autoriser plusieurs applications à utiliser la caméra ». Les HD60 S+, HD60 X et Cam
+  Link 4K n'ont pas Multi App : avec OBS ouvert, prends l'image d'un projecteur OBS.
+- **Son du jeu :** choisis l'entrée audio de la carte dans « Son du jeu » (par exemple « Game
+  Capture HD60 S+ »). Un périphérique d'enregistrement peut être écouté par plusieurs programmes à
+  la fois : ça marche à côté d'OBS, même quand l'image vient d'un projecteur OBS. Sans lui, une
+  carte lue directement n'a pas de son et l'image seule tranche entre fusion et équipement.
 - **Cadrage automatique** : sur le menu de l'écran titre (NEW GAME / LOAD...) ou au premier duel,
   le logiciel cale tout seul le cadrage complet (largeur et hauteur) propre à ta carte
   d'acquisition, comme pour ePSXe (« Cadrage trouvé » dans le journal). Il est gardé ensuite ; « Recaler » le cherche à nouveau (après un changement de réglage).
@@ -198,6 +212,11 @@ sur R1 plus vite : vérifié en direct sur ePSXe, 40/40 cartes à cette vitesse 
 analyse 58 à 60 images/s sur cet écran), même résultat qu'une lecture lente. Les types et ATK viennent de la base de YGO-FM-FusionCalc,
 identique à la liste de yugiohfm.com.
 
+**Verrouiller le deck** (panneau Final 6) : plus rien de ce qui est lu à l'écran ne change le deck, pas
+même un chargement de sauvegarde. Les compteurs restent modifiables à la main, pour comparer les chances
+et décider où farmer ; déverrouiller remet le deck lu. Si tu as changé ton deck dans le jeu entre-temps,
+parcours sa liste une fois. Une nouvelle partie déverrouille.
+
 ## Final 6
 
 <img src="docs/images/final6_fr.png" alt="Fenêtre Final 6" width="620">
@@ -258,7 +277,13 @@ Le total d'étoiles de la run s'affiche en haut de l'historique des duels et dan
 fenêtre Final 6 (masquable). Chaque victoire ajoute les étoiles montrées par l'écran RESULTS OF DUEL
 (rang D 1, C 2, B 3, A 4, S 5 ; rang estimé s'il n'est pas lu). Sur l'écran PASSWORD, le total
 affiché par le jeu fait foi : les achats sont déduits tout seuls. Une nouvelle partie remet à 0,
-un chargement revient au total de la sauvegarde ; + / − pour corriger à la main.
+un chargement revient au total de la sauvegarde ; + / − pour corriger à la main, **Remettre a 0** pour
+repartir de zéro.
+
+**Nouvelle run...** (en bas de la fenêtre) remet à 0 les étoiles, l'historique et le deck d'un coup, par
+exemple entre deux races si NEW GAME n'a pas été vu. LiveSplit n'est pas touché.
+En **mode race**, remettre le timer de LiveSplit à zéro fait la même chose (sauf dans la minute qui suit
+un NEW GAME vu par l'outil). En mode script, il faut le `FMSpeedTool.asl` de cette version.
 
 ## Langue / traduction
 

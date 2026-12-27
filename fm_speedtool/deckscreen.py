@@ -24,6 +24,7 @@ CHEST_ID_X = (10, 26, 42)
 BOX_DY, BOX_IN_CHEST_X, BOX_IN_DECK_X, BOX_W = 16, 558, 596, 14
 GLYPH = (8, 12)
 DECK_SIZE = 40
+DOUBT_READS = 20          # 1 ou 2 lignes differentes, compteur inchange : lectures avant de les croire (~0,35 s)
 
 
 def row_y(r):
@@ -349,6 +350,7 @@ class DeckWatcher:
         self._chest_rows = {}     # lignes du coffre de la derniere lecture stable
         self._chest_low = 0       # lectures stables d'un compteur plus bas (impossible dans le coffre)
         self._chest_count_seen = False   # compteur du coffre deja lu sur cette source
+        self._doubt = (None, 0)   # (lignes douteuses, nombre de lectures de suite)
 
     def reset(self):
         self.__init__()
@@ -362,6 +364,39 @@ class DeckWatcher:
 
     def _seen(self, cid):
         self.seen_at[cid] = self.tick
+
+    def _drop_doubtful(self, visible, count):
+        """Retire de `visible` une ligne ou deux qui changent seules : compteur du deck inchange et
+        reste de la page a sa place, donc ni ajout ni retrait, mais un chiffre mal lu (034 lu 035,
+        la carte d'en dessous, comptait un retrait et decalait tout le deck). Si la meme lecture
+        dure, c'est l'ancienne qui etait fausse : la carte est remplacee, sans ajout ni retrait."""
+        old = {p: self.slots[p] for p in visible if p in self.slots}
+        odd = {p: visible[p] for p in old if old[p] != visible[p]}
+        if (not odd or len(odd) > 2 or len(old) - len(odd) < 4
+                or count is None or count != self.count):
+            self._doubt = (None, 0)
+            return
+        n = self._doubt[1] + 1 if self._doubt[0] == odd else 1
+        self._doubt = (odd, n)
+        if n < DOUBT_READS:
+            for p in odd:
+                del visible[p]
+            return
+        self._doubt = (None, 0)
+        for p, cid in odd.items():
+            self.slots[p] = cid
+            self.deck[old[p]] = max(0, self.deck[old[p]] - 1)
+            self.deck[cid] += 1
+
+    def forget_positions(self):
+        """Deck verrouille puis deverrouille : il a pu changer dans le jeu entre-temps. Les cartes
+        connues restent, mais positions et compteur sont a relire (comparer avec les anciens
+        donnerait de faux ajouts / retraits)."""
+        self.slots, self.count, self.complete = {}, None, False
+        self._deck_hl_card = self._chest_hl_card = None
+        self._chest_rows, self._chest_low = {}, 0
+        self._doubt = (None, 0)
+        self.other_frame()
 
     def _apply(self, kind, cid, n=1):
         """Enregistre n ajouts/retraits de cid et met le deck a jour."""
@@ -420,6 +455,7 @@ class DeckWatcher:
             return []
         events = []
         visible = dict(rows.values())
+        self._drop_doubtful(visible, count)
         # Page deja vue mais decalee d'un cran ?
         for pos in sorted(visible):
             old = self.slots.get(pos)
@@ -573,9 +609,24 @@ class DeckReader:
         self.names = NameCheck(glyphs, self.db) if os.path.exists(glyphs) else None
         self.watcher = DeckWatcher()
         self.version = 0          # change a chaque modification du deck connu
+        self.locked = False       # deck verrouille : rien ne le change, sauf une nouvelle partie
+        self._missed = False      # ecran du deck ou du coffre affiche pendant le verrouillage
+
+    def set_locked(self, on):
+        """Bouton "Verrouiller le deck" : fige le deck lu ; au deverrouillage, la lecture reprend."""
+        if on == self.locked:
+            return
+        self.locked = on
+        self.watcher.other_frame()
+        if not on and self._missed:
+            self.watcher.forget_positions()
+        self._missed = False
 
     def frame(self, screen, img):
         """screen : 'deck', 'chest' ou None. Retourne [('+'|'-', nom)]."""
+        if self.locked:
+            self._missed = self._missed or screen is not None
+            return []
         before = Counter(self.watcher.deck)
         if screen == "deck":
             events = self.watcher.deck_frame(img, self.deck_digits, self.count_digits, self.names)
@@ -594,6 +645,8 @@ class DeckReader:
         return f6_counts(self.watcher.cards(), self.db)
 
     def reset(self):
+        """Nouvelle partie ou "Relire le deck" : deck oublie, et deverrouille (sinon il resterait vide)."""
+        self.locked = self._missed = False
         self.watcher.reset()
         self.version += 1
 

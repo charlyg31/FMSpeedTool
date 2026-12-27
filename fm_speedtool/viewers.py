@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 import capture
+import devices
 import vision
 from i18n import _
 
@@ -160,8 +161,9 @@ class WindowPicker:
         self.win.title(_("Fenetre a capturer (PS2)"))
         self.win.transient(app.root)
         self.win.grab_set()
-        ttk.Label(self.win, text=_("Choisis la fenetre qui affiche le jeu (carte d'acquisition, projecteur OBS...)."),
-                  padding=6).pack(anchor="w")
+        ttk.Label(self.win, text=_("Choisis la carte d'acquisition (lue directement, sans fenetre a l'ecran) "
+                                   "ou la fenetre qui affiche le jeu (projecteur OBS...)."),
+                  padding=6, wraplength=640).pack(anchor="w")
         body = ttk.Frame(self.win, padding=6)
         body.pack(fill="both", expand=True)
         self.list = tk.Listbox(body, width=52, height=16, exportselection=False)
@@ -173,6 +175,31 @@ class WindowPicker:
         frame.pack_propagate(False)      # taille fixe (une etiquette en texte se compte en lettres)
         self.view = tk.Label(frame, bg="black", fg="white")
         self.view.pack(fill="both", expand=True)
+        self.reader = None               # carte ouverte pour l'apercu
+        self.status = tk.StringVar()
+        ttk.Label(self.win, textvariable=self.status, foreground="#a05a00", padding=(6, 0),
+                  wraplength=640).pack(anchor="w")
+        # Son : celui du programme de la fenetre (OBS...) ou l'entree audio de la carte, lue
+        # en mode partage (en meme temps qu'OBS).
+        self.inputs = []
+        if hasattr(capture, "list_devices_info"):
+            snd = ttk.Frame(self.win, padding=(6, 4))
+            snd.pack(fill="x")
+            ttk.Label(snd, text=_("Son du jeu :")).pack(side="left")
+            try:
+                import audio
+                self.inputs = audio.list_inputs()
+            except Exception:
+                self.inputs = []
+            self.no_sound = _("son du programme de la fenetre (rien avec une carte lue directement)")
+            names = [self.no_sound] + [n for _i, n in self.inputs]
+            cur = app.cfg.get("ps2_audio", "")
+            self.sound = tk.StringVar(value=next((n for i, n in self.inputs if i == cur), self.no_sound))
+            ttk.Combobox(snd, textvariable=self.sound, values=names, state="readonly", width=60).pack(
+                side="left", padx=6)
+            ttk.Label(self.win, text=_("Pour une carte d'acquisition, choisis son entree audio (ex. \"Game Capture HD60 "
+                                       "S+\") : elle s'ecoute en meme temps qu'OBS."),
+                      foreground="#666", padding=(6, 0), wraplength=640).pack(anchor="w")
         bar = ttk.Frame(self.win, padding=6)
         bar.pack(fill="x")
         ttk.Button(bar, text=_("Actualiser"), command=self._fill).pack(side="left")
@@ -185,11 +212,15 @@ class WindowPicker:
         self._tick()
 
     def _fill(self):
-        self.windows = capture.list_windows_info()
+        cards = capture.list_devices_info() if hasattr(capture, "list_devices_info") else []
+        self.windows = cards + capture.list_windows_info()
         self.list.delete(0, "end")
         current = self.app.cfg.get("ps2_window", "")
         for i, (_h, title, exe, w, h) in enumerate(self.windows):
-            self.list.insert("end", f"{title}   [{exe or '?'}, {w}x{h}]")
+            if devices.is_device(title):
+                self.list.insert("end", _("Carte : {name}", name=devices.device_name(title)))
+            else:
+                self.list.insert("end", f"{title}   [{exe or '?'}, {w}x{h}]")
             if title == current:
                 self.list.selection_set(i)
                 self.list.see(i)
@@ -201,8 +232,24 @@ class WindowPicker:
         sel = self.list.curselection()
         return self.windows[sel[0]] if sel and sel[0] < len(self.windows) else None
 
+    def _hold(self, title):
+        """Apercu d'une carte : son lecteur reste ouvert tant qu'elle est choisie dans la liste."""
+        name = devices.device_name(title) if title else None
+        if self.reader is not None and self.reader.name != name:
+            devices.release(self.reader)
+            self.reader = None
+        if name and self.reader is None:
+            self.reader = devices.reader(name)
+
     def _preview(self):
         w = self._selected()
+        self._hold(w[1] if w else None)
+        if self.reader is not None and self.reader.error in ("occupe", "obs"):
+            self.status.set(_("Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : "
+                              "l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio "
+                              "de la carte pour le son."))
+        else:
+            self.status.set("")
         img = capture.preview(w[0]) if w else None
         if img is None:
             self.view.configure(image="", text=_("Pas d'apercu"))
@@ -222,11 +269,15 @@ class WindowPicker:
         w = self._selected()
         if w is None:
             return
+        if self.inputs or hasattr(self, "sound"):
+            self.app.cfg["ps2_audio"] = next((i for i, n in self.inputs if n == self.sound.get()), "")
+        self._hold(None)
         self.win.grab_release()
         self.win.destroy()
         self.on_pick(w[1])
 
     def _cancel(self):
+        self._hold(None)
         self.win.grab_release()
         self.win.destroy()
         if self.on_cancel is not None:

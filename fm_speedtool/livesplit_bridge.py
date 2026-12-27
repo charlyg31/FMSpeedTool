@@ -8,6 +8,7 @@ Disposition (entiers 32 bits, petit-boutiste) :
   8  battement (images analysees, prouve que le logiciel tourne)
   12 compteur de departs   16 compteur de splits   20 compteur de resets
   24 type du dernier split (1 victoire, 2 1re defaite, 3 fin de farm, 4 autre)
+  28 compteur de resets du timer, ecrit par FMSpeedTool.asl (v1.43 et plus ; 0 avant)
   32..55 nom de l'adversaire du dernier split (ASCII)
   56 compteur de sauvegardes (SAVE COMPLETE!) : le script retient le split en cours
   60 compteur de retours a la sauvegarde (LOAD COMPLETE!) : le script annule les
@@ -48,6 +49,7 @@ class Bridge:
                 self.saves, self.loads = struct.unpack("<ii", self.mem[56:64])
             if struct.unpack("<i", self.mem[4:8])[0] >= 3:
                 self.undos = struct.unpack("<i", self.mem[64:68])[0]
+        self.timer_resets = struct.unpack("<i", self.mem[28:32])[0]
         self._write_header()
 
     def _write_header(self):
@@ -88,6 +90,12 @@ class Bridge:
     def undo(self):
         self.undos += 1
         self.mem[64:68] = struct.pack("<i", self.undos)
+
+    def timer_was_reset(self):
+        """Le timer de LiveSplit a ete remis a zero depuis le dernier appel."""
+        n = struct.unpack("<i", self.mem[28:32])[0]
+        changed, self.timer_resets = n != self.timer_resets, n
+        return changed
 
     def script_alive(self, within=2.0):
         """FMSpeedTool.asl (version 3 et plus) charge dans LiveSplit : son battement avance."""
