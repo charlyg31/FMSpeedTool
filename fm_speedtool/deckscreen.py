@@ -372,6 +372,10 @@ class DeckWatcher:
         dure, c'est l'ancienne qui etait fausse : la carte est remplacee, sans ajout ni retrait."""
         old = {p: self.slots[p] for p in visible if p in self.slots}
         odd = {p: visible[p] for p in old if old[p] != visible[p]}
+        if odd and len(odd) <= 2 and len(old) - len(odd) >= 4 and count is None and self.count is not None:
+            for p in odd:                 # compteur illisible sur cette image : on attend la suivante
+                del visible[p]
+            return
         if (not odd or len(odd) > 2 or len(old) - len(odd) < 4
                 or count is None or count != self.count):
             self._doubt = (None, 0)
@@ -596,6 +600,34 @@ class DeckWatcher:
         return len(self.cards()), self.complete
 
 
+class FadeGuard:
+    """Ecran en fondu (entree / sortie) : les chiffres palis perdent leur premier chiffre (334 lu 4,
+    position 34 lue 4) sur plusieurs lignes, et le deck changeait tout seul. On ne lit que si le
+    compteur, toujours affiche en blanc, est a sa pleine clarte."""
+
+    USUAL = 186.0             # clarte normale : 201 a 207 (ePSXe, DuckStation, videos)
+    RATIO = 0.93              # chiffres justes jusqu'a ~0,88 de la clarte normale
+
+    def __init__(self):
+        self.full = {}        # clarte normale par ecran
+        self.last, self.same = None, 0
+
+    def ok(self, screen, img):
+        cells = DECK_COUNT_CELLS if screen == "deck" else CHEST_COUNT_CELLS
+        y = cells[0][1]
+        area = img[y:y + GLYPH[1], cells[0][0]:cells[-1][0] + GLYPH[0]].min(axis=2).ravel()
+        bright = float(np.sort(area)[-12:].mean())
+        self.same = self.same + 1 if self.last is not None and abs(bright - self.last) < 3 else 0
+        self.last = bright
+        full = self.full.get(screen)
+        # Source plus sombre : clarte stable quelques images. Reglage d'image change en cours de
+        # route : clarte plus basse, mais stable 1 s (un fondu ne s'arrete pas en chemin).
+        if ((full is None and (bright >= self.USUAL or self.same >= 4))
+                or (full is not None and bright > full and self.same >= 4) or self.same >= 60):
+            self.full[screen] = full = bright
+        return full is not None and bright >= full * self.RATIO
+
+
 class DeckReader:
     """Regroupe les gabarits, la base de cartes et le suivi du deck."""
 
@@ -611,6 +643,8 @@ class DeckReader:
         self.version = 0          # change a chaque modification du deck connu
         self.locked = False       # deck verrouille : rien ne le change, sauf une nouvelle partie
         self._missed = False      # ecran du deck ou du coffre affiche pendant le verrouillage
+        self._loaded = None       # deck d'une sauvegarde chargee pendant le verrouillage
+        self.fade = FadeGuard()
 
     def set_locked(self, on):
         """Bouton "Verrouiller le deck" : fige le deck lu ; au deverrouillage, la lecture reprend."""
@@ -618,15 +652,19 @@ class DeckReader:
             return
         self.locked = on
         self.watcher.other_frame()
+        if not on and self._loaded is not None:
+            self.restore(self._loaded)
         if not on and self._missed:
             self.watcher.forget_positions()
-        self._missed = False
+        self._missed, self._loaded = False, None
 
     def frame(self, screen, img):
         """screen : 'deck', 'chest' ou None. Retourne [('+'|'-', nom)]."""
         if self.locked:
             self._missed = self._missed or screen is not None
             return []
+        if screen is not None and not self.fade.ok(screen, img):
+            screen = None             # fondu : rien n'est lu
         before = Counter(self.watcher.deck)
         if screen == "deck":
             events = self.watcher.deck_frame(img, self.deck_digits, self.count_digits, self.names)
@@ -647,17 +685,25 @@ class DeckReader:
     def reset(self):
         """Nouvelle partie ou "Relire le deck" : deck oublie, et deverrouille (sinon il resterait vide)."""
         self.locked = self._missed = False
+        self._loaded = None
         self.watcher.reset()
         self.version += 1
 
     def snapshot(self):
         """Copie du deck connu (sauvegarde du jeu)."""
         import copy
-        return copy.deepcopy(self.watcher)
+        snap = copy.deepcopy(self.watcher if self._loaded is None else self._loaded)
+        if self.locked and self._missed:
+            snap.forget_positions()       # deck peut-etre change dans le jeu depuis le verrouillage
+        return snap
 
     def restore(self, snap):
-        """Remet le deck d'une sauvegarde (chargement de cette sauvegarde dans le jeu)."""
+        """Remet le deck d'une sauvegarde (chargement de cette sauvegarde dans le jeu).
+        Deck verrouille : rien ne change a l'ecran, il sera remis au deverrouillage."""
         import copy
+        if self.locked:
+            self._loaded, self._missed = copy.deepcopy(snap), False
+            return
         self.watcher = copy.deepcopy(snap)
         self.watcher.other_frame()        # pas de comparaison avec une image d'avant le chargement
         self.version += 1

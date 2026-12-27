@@ -214,7 +214,7 @@ identique à la liste de yugiohfm.com.
 
 **Verrouiller le deck** (panneau Final 6) : plus rien de ce qui est lu à l'écran ne change le deck, pas
 même un chargement de sauvegarde. Les compteurs restent modifiables à la main, pour comparer les chances
-et décider où farmer ; déverrouiller remet le deck lu. Si tu as changé ton deck dans le jeu entre-temps,
+et décider où farmer ; déverrouiller remet le deck lu (ou celui de la sauvegarde, si tu en as chargé une). Si tu as changé ton deck dans le jeu entre-temps,
 parcours sa liste une fois. Une nouvelle partie déverrouille.
 
 ## Final 6

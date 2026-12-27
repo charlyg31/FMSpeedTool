@@ -466,7 +466,9 @@ class Tracker:
         # Etoiles : celles de la sauvegarde ; un gain encore en attente (victoire juste avant
         # le chargement) ne doit pas s'y ajouter ensuite.
         self.stars_pending, self.spoils, self.stars_estimated = None, 0, 0
-        if deck is not None and self.deck is not None and not self.deck.locked:
+        if deck is not None and self.deck is not None and self.deck.locked:
+            self.deck.restore(deck)       # retenu, applique au deverrouillage
+        elif deck is not None and self.deck is not None:
             # Le jeu revient au deck de la sauvegarde : le deck lu aussi (cartes gagnees,
             # ajoutees ou retirees depuis : oubliees), compteurs du Final 6 compris.
             self.deck.restore(deck)
