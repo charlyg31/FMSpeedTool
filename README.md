@@ -208,7 +208,7 @@ Types and ATK come from the YGO-FM-FusionCalc database.
 
 **Lock the deck** (Final 6 panel): nothing read on screen changes the deck any more, not even loading a
 save. The counters can still be edited by hand, to compare win rates and decide where to farm;
-unlocking brings the deck read back. If you changed your deck in the game meanwhile, scroll its list
+unlocking brings the deck read back (or the save's deck, if you loaded one meanwhile). If you changed your deck in the game meanwhile, scroll its list
 once. A new game unlocks it.
 
 ## Final 6

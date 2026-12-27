@@ -191,7 +191,10 @@ class Worker(threading.Thread):
             return self.app.bridge is not None and self.app.bridge.timer_was_reset()
         # TCP / LiveSplit One : on demande l'etat du timer, 1 fois/s, en mode race et hors duel.
         now = time.monotonic()
-        if now < self.ls_poll_at or not self.app.tracker.options.get("race") or self.app.tracker.in_duel:
+        if not self.app.tracker.options.get("race"):
+            self.ls_running = False       # reset fait hors race : ne compte pas quand on coche la case
+            return False
+        if now < self.ls_poll_at or self.app.tracker.in_duel:
             return False
         self.ls_poll_at = now + 1.0
         ls = self.app.livesplit_one if self.app.cfg["livesplit_mode"] == "one" else self.app.livesplit
