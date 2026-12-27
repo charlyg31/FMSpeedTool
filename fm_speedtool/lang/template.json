@@ -314,7 +314,7 @@
   "Logiciel": "",
   "Parametres": "",
   "Parametres...": "",
-  "Pour une course : l'outil n'envoie plus ni reset ni depart, tu les fais toi-meme.": "",
+  "Pour une course : l'outil n'envoie plus ni reset ni depart, tu les fais toi-meme. Remettre LiveSplit a zero remet aussi a 0 les etoiles, l'historique et le deck.": "",
   "Prise en compte au redemarrage.": "",
   "Remet LiveSplit a zero quand tu valides NEW GAME.": "",
   "Script FMSpeedTool.asl (recommande)": "",
@@ -390,6 +390,16 @@
   "carte deja utilisee par un autre programme (OBS ?)": "",
   "son du programme de la fenetre (rien avec une carte lue directement)": "",
   "carte laissee a OBS : elle ne se partage pas (prends le projecteur OBS pour l'image)": "",
-  "Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio de la carte pour le son.": ""
+  "Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio de la carte pour le son.": "",
+  "Etoiles remises a 0 a la main (avant : {n})": "",
+  "Nouvelle run a la main : etoiles, historique et deck remis a 0": "",
+  "Nouvelle run...": "",
+  "Remettre a 0": "",
+  "Remettre a 0 les etoiles, l'historique et le deck ?\n\nLiveSplit n'est pas touche.": "",
+  "Verrouiller le deck (rien ne le change)": "",
+  "Deck verrouille": "",
+  "Deck deverrouille : s'il a change dans le jeu, parcours sa liste une fois": "",
+  "VERROUILLE": "",
+  "Mode race : LiveSplit remis a zero, etoiles, historique et deck aussi": ""
  }
 }

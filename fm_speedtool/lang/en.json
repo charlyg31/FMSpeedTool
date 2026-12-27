@@ -314,7 +314,7 @@
   "Logiciel": "Software",
   "Parametres": "Settings",
   "Parametres...": "Settings...",
-  "Pour une course : l'outil n'envoie plus ni reset ni depart, tu les fais toi-meme.": "For a race: the tool sends no reset or start, you do them yourself.",
+  "Pour une course : l'outil n'envoie plus ni reset ni depart, tu les fais toi-meme. Remettre LiveSplit a zero remet aussi a 0 les etoiles, l'historique et le deck.": "For a race: the tool sends no reset or start, you do them yourself. Resetting LiveSplit also resets the star chips, the history and the deck.",
   "Prise en compte au redemarrage.": "Applied after a restart.",
   "Remet LiveSplit a zero quand tu valides NEW GAME.": "Resets LiveSplit when you confirm NEW GAME.",
   "Script FMSpeedTool.asl (recommande)": "FMSpeedTool.asl script (recommended)",
@@ -390,6 +390,16 @@
   "carte deja utilisee par un autre programme (OBS ?)": "card already used by another program (OBS?)",
   "son du programme de la fenetre (rien avec une carte lue directement)": "sound of the window's program (none with a card read directly)",
   "carte laissee a OBS : elle ne se partage pas (prends le projecteur OBS pour l'image)": "card left to OBS: it can't be shared (use the OBS projector for the image)",
-  "Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio de la carte pour le son.": "This card is used by OBS (or another program) and can't be shared: the tool leaves it to OBS. Use the OBS projector for the image and the card's audio input for the sound."
+  "Cette carte est utilisee par OBS (ou un autre programme) et ne se partage pas : l'outil la lui laisse. Prends le projecteur OBS pour l'image et l'entree audio de la carte pour le son.": "This card is used by OBS (or another program) and can't be shared: the tool leaves it to OBS. Use the OBS projector for the image and the card's audio input for the sound.",
+  "Etoiles remises a 0 a la main (avant : {n})": "Star chips reset by hand (was: {n})",
+  "Nouvelle run a la main : etoiles, historique et deck remis a 0": "New run by hand: star chips, history and deck reset",
+  "Nouvelle run...": "New run...",
+  "Remettre a 0": "Reset",
+  "Remettre a 0 les etoiles, l'historique et le deck ?\n\nLiveSplit n'est pas touche.": "Reset the star chips, the history and the deck?\n\nLiveSplit is not touched.",
+  "Verrouiller le deck (rien ne le change)": "Lock the deck (nothing changes it)",
+  "Deck verrouille": "Deck locked",
+  "Deck deverrouille : s'il a change dans le jeu, parcours sa liste une fois": "Deck unlocked: if it changed in the game, scroll its list once",
+  "VERROUILLE": "LOCKED",
+  "Mode race : LiveSplit remis a zero, etoiles, historique et deck aussi": "Race mode: LiveSplit was reset, star chips, history and deck too"
  }
 }

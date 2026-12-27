@@ -212,6 +212,11 @@ sur R1 plus vite : vérifié en direct sur ePSXe, 40/40 cartes à cette vitesse 
 analyse 58 à 60 images/s sur cet écran), même résultat qu'une lecture lente. Les types et ATK viennent de la base de YGO-FM-FusionCalc,
 identique à la liste de yugiohfm.com.
 
+**Verrouiller le deck** (panneau Final 6) : plus rien de ce qui est lu à l'écran ne change le deck, pas
+même un chargement de sauvegarde. Les compteurs restent modifiables à la main, pour comparer les chances
+et décider où farmer ; déverrouiller remet le deck lu. Si tu as changé ton deck dans le jeu entre-temps,
+parcours sa liste une fois. Une nouvelle partie déverrouille.
+
 ## Final 6
 
 <img src="docs/images/final6_fr.png" alt="Fenêtre Final 6" width="620">
@@ -272,7 +277,13 @@ Le total d'étoiles de la run s'affiche en haut de l'historique des duels et dan
 fenêtre Final 6 (masquable). Chaque victoire ajoute les étoiles montrées par l'écran RESULTS OF DUEL
 (rang D 1, C 2, B 3, A 4, S 5 ; rang estimé s'il n'est pas lu). Sur l'écran PASSWORD, le total
 affiché par le jeu fait foi : les achats sont déduits tout seuls. Une nouvelle partie remet à 0,
-un chargement revient au total de la sauvegarde ; + / − pour corriger à la main.
+un chargement revient au total de la sauvegarde ; + / − pour corriger à la main, **Remettre a 0** pour
+repartir de zéro.
+
+**Nouvelle run...** (en bas de la fenêtre) remet à 0 les étoiles, l'historique et le deck d'un coup, par
+exemple entre deux races si NEW GAME n'a pas été vu. LiveSplit n'est pas touché.
+En **mode race**, remettre le timer de LiveSplit à zéro fait la même chose (sauf dans la minute qui suit
+un NEW GAME vu par l'outil). En mode script, il faut le `FMSpeedTool.asl` de cette version.
 
 ## Langue / traduction
 

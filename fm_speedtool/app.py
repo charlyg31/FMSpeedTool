@@ -50,7 +50,8 @@ IDLE_PERIOD = 0.1           # pas d'image du jeu : une tentative toutes les 0,1 
 OPENCV_THREADS = 2          # au-dela, plus de processeur pour le meme temps (petites images)
 cv2.setNumThreads(OPENCV_THREADS)
 SOURCES = {"epsxe": "ePSXe", "duckstation": "DuckStation", "ps2": "PS2"}   # source du jeu -> nom affiche
-VERSION = "1.42"                  # affichee dans le titre de la fenetre
+RACE_RESET_GRACE = 60.0            # reset de LiveSplit aussi pres d'un NEW GAME vu : deck et etoiles gardes
+VERSION = "1.43"                  # affichee dans le titre de la fenetre
 
 # Fonctions qu'on peut couper (Parametres > Fonctions)
 FEATURE_NAMES = {"splitter": N_("Splitter"), "f6_calc": N_("Calculs Final 6"), "history": N_("Historique des duels"),
@@ -71,6 +72,7 @@ DEFAULT_CONFIG = {
     "one_port": 16835,            # port du serveur WebSocket auquel LiveSplit One se connecte
     "options": {"split_first_loss": True, "auto_reset": True, "auto_start": True, "race": False, "split_farm_v2": False,
                 "load_mode": "undo", "all_duelists": False},
+    "deck_locked": False,         # deck verrouille (garde au prochain lancement, comme ses compteurs)
     "f6": {f: 0 for f in fmlogic.F6_FIELDS}, "dark_hole": False, "equips": [],
     # Modules affiches (petit ecran : n'afficher que le rang, par exemple)
     "modules": {"rank": True, "f6": True, "log": True},
@@ -117,6 +119,8 @@ class Worker(threading.Thread):
         self.running = True
         self.ls_saved_index = None        # TCP : split en cours a la derniere sauvegarde
         self.hwnd = None                  # fenetre du jeu analysee
+        self.ls_running = False           # TCP / LiveSplit One : timer lance a la derniere question
+        self.ls_poll_at = 0.0
 
     def on_event(self, kind, msg):
         self.events.put((kind, msg))
@@ -177,6 +181,32 @@ class Worker(threading.Thread):
             else:
                 self.events.put(("error", _("LiveSplit injoignable (serveur TCP demarre ?)")))
 
+    def _timer_reset(self):
+        """Le joueur vient de remettre le timer de LiveSplit a zero ?"""
+        if self.app.cfg["livesplit_mode"] == "script":
+            return self.app.bridge is not None and self.app.bridge.timer_was_reset()
+        # TCP / LiveSplit One : on demande l'etat du timer, 1 fois/s, en mode race et hors duel.
+        now = time.monotonic()
+        if now < self.ls_poll_at or not self.app.tracker.options.get("race") or self.app.tracker.in_duel:
+            return False
+        self.ls_poll_at = now + 1.0
+        ls = self.app.livesplit_one if self.app.cfg["livesplit_mode"] == "one" else self.app.livesplit
+        phase = ls.timer_phase() if ls.connected else None
+        if phase not in ("NotRunning", "Running", "Paused", "Ended"):
+            return False
+        was, self.ls_running = self.ls_running, phase != "NotRunning"
+        return was and not self.ls_running
+
+    def _follow_timer(self):
+        """Mode race : deux courses d'affilee, le reset de LiveSplit fait a la main vaut nouvelle
+        run (NEW GAME peut ne pas etre vu). Juste apres un NEW GAME vu, tout est deja a 0 et le
+        joueur corrige seulement son timer."""
+        tr = self.app.tracker
+        if (self._timer_reset() and tr.options.get("race")
+                and time.monotonic() - tr.last_new_run > RACE_RESET_GRACE):
+            with self.lock:
+                tr.manual_new_run(_("Mode race : LiveSplit remis a zero, etoiles, historique et deck aussi"))
+
     def _grab(self):
         """(image, fenetre) ; appele dans le fil de capture."""
         try:
@@ -199,6 +229,7 @@ class Worker(threading.Thread):
                 return                    # fin du programme : le fil de capture est arrete
 
             self.window_ok = frame is not None
+            self._follow_timer()
             if frame is not None and hwnd != self.hwnd:
                 # Autre fenetre (emulateur relance...) : bandes noires recherchees de nouveau.
                 self.hwnd = hwnd
@@ -255,6 +286,7 @@ class App:
         self.builtin = vision.TemplateLibrary(BUILTIN_DIR)
         self.worker = None
         self.deck = deckscreen.DeckReader(os.path.join(BASE_DIR, "assets"))
+        self.deck.locked = bool(self.cfg.get("deck_locked", False))
         self._deck_version = -1
         self.tracker = tracker.Tracker(self.digits, self.builtin, None,
                                        lambda k, m: self.worker.on_event(k, m), deck=self.deck)
@@ -480,6 +512,7 @@ class App:
         ttk.Button(shown, text=_("Parametres..."), command=self._open_settings).pack(side="right", padx=2)
         ttk.Button(shown, text=_("Verifier avant la run..."), command=self._open_check).pack(side="right", padx=2)
         ttk.Button(shown, text=_("Annuler le dernier split"), command=self._undo_split).pack(side="right", padx=2)
+        ttk.Button(shown, text=_("Nouvelle run..."), command=self._manual_new_run).pack(side="right", padx=2)
         # Source du jeu (en haut a droite) : fenetre ePSXe, ou fenetre qui affiche la
         # PS2 (carte d'acquisition, projecteur OBS...).
         self.source = tk.StringVar(value=self.cfg.get("source", "epsxe"))
@@ -568,7 +601,8 @@ class App:
         option(run, "auto_start", _("Demarrer le timer (NEW GAME)"),
                _("Lance le timer au meme moment."))
         option(run, "race", _("Mode race (ni reset ni depart auto)"),
-               _("Pour une course : l'outil n'envoie plus ni reset ni depart, tu les fais toi-meme."))
+               _("Pour une course : l'outil n'envoie plus ni reset ni depart, tu les fais toi-meme. "
+                 "Remettre LiveSplit a zero remet aussi a 0 les etoiles, l'historique et le deck."))
         section(run, _("Splits"))
         option(run, "split_first_loss", _("Split 1re defaite (Heishin 1)"),
                _("Split sur la defaite forcee contre Heishin, en plus d'un split par victoire de campagne."))
@@ -992,6 +1026,7 @@ class App:
         stars.pack(fill="x", pady=(0, 4))
         self.stars_text = tk.StringVar(value="")
         ttk.Label(stars, textvariable=self.stars_text, font=("Segoe UI", 13, "bold")).pack(side="left")
+        ttk.Button(stars, text=_("Remettre a 0"), command=self._reset_stars).pack(side="right", padx=(4, 0))
         ttk.Button(stars, text="+", width=2, command=lambda: self._adjust_stars(1)).pack(side="right")
         ttk.Button(stars, text="-", width=2, command=lambda: self._adjust_stars(-1)).pack(side="right")
         hist = self.hist_box = ttk.Frame(box)
@@ -1014,6 +1049,18 @@ class App:
     def _adjust_stars(self, d):
         with self.worker.lock:
             self.tracker.stars = max(0, self.tracker.stars + d)
+
+    def _reset_stars(self):
+        with self.worker.lock:
+            self.tracker.reset_stars()
+
+    def _manual_new_run(self):
+        """Remise a zero a la main (NEW GAME pas vu, deuxieme race...) ; LiveSplit n'est pas touche."""
+        if not messagebox.askyesno("FM Speed Tool", _("Remettre a 0 les etoiles, l'historique et le deck ?\n\n"
+                                                      "LiveSplit n'est pas touche.")):
+            return
+        with self.worker.lock:
+            self.tracker.manual_new_run()
 
     def _refresh_stars(self):
         n = self.tracker.stars
@@ -1178,6 +1225,9 @@ class App:
         self.deck_auto.trace_add("write", lambda *_a: self._set_deck_auto())
         ttk.Checkbutton(box, text=_("Deck lu automatiquement (ecrans DECK / CHEST)"),
                         variable=self.deck_auto).pack(anchor="w")
+        self.deck_lock = tk.BooleanVar(value=self.deck.locked)
+        ttk.Checkbutton(box, text=_("Verrouiller le deck (rien ne le change)"),
+                        variable=self.deck_lock, command=self._set_deck_lock).pack(anchor="w")
         self.deck_info = tk.StringVar(value=_("Deck : pas encore vu"))
         info = ttk.Frame(box)
         info.pack(fill="x")
@@ -1281,6 +1331,17 @@ class App:
         self._deck_version = -1
         self._log(_("Deck remis a 0 : parcours la liste du deck pour le relire"))
 
+    def _set_deck_lock(self):
+        """Verrouille : ni la lecture ni un LOAD ne changent le deck ; les compteurs restent
+        modifiables a la main pour essayer un deck. Deverrouille : le deck lu revient."""
+        on = self.deck_lock.get()
+        with self.worker.lock:
+            self.deck.set_locked(on)
+        if not on:
+            self._deck_version = -1       # essais a la main oublies : deck lu recopie
+        self._log(_("Deck verrouille") if on
+                  else _("Deck deverrouille : s'il a change dans le jeu, parcours sa liste une fois"))
+
     def _set_deck_auto(self):
         self.cfg["deck_auto"] = self.deck_auto.get()
         self._save_config()
@@ -1288,11 +1349,18 @@ class App:
 
     def _refresh_deck(self):
         """Recopie le deck lu a l'ecran dans les compteurs du Final 6."""
+        locked = self.deck.locked
+        if locked != self.cfg.get("deck_locked", False):
+            self.cfg["deck_locked"] = locked      # case cochee, ou nouvelle partie (deverrouille)
+            self._save_config()
+        if locked != self.deck_lock.get():
+            self.deck_lock.set(locked)
         w = self.deck.watcher
         n, complete = w.summary()
         state = _("complet") if complete else _("pages utiles lues")
         self.deck_info.set(_("Deck : {n}/40 ({state})   Ajouts : {added}   Retraits : {removed}",
-                             n=n, state=state, added=len(w.added), removed=len(w.removed)))
+                             n=n, state=state, added=len(w.added), removed=len(w.removed))
+                           + ("   " + _("VERROUILLE") if locked else ""))
         if not self.deck_auto.get() or self.deck.version == self._deck_version:
             return
         # Deck vide : au lancement (version 0), on garde les compteurs enregistres ; apres un

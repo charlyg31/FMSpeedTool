@@ -411,6 +411,20 @@ class Tracker:
         self.split_log.append((kind, opponent, bool(counted)))
         self.on_event("split", msg)
 
+    def reset_stars(self):
+        """Bouton "Remettre a 0" des etoiles : un gain encore en attente est oublie aussi."""
+        old, self.stars = self.stars, 0
+        self.stars_pending, self.spoils, self.stars_estimated = None, 0, 0
+        self.on_event("stars", _("Etoiles remises a 0 a la main (avant : {n})", n=old))
+
+    def manual_new_run(self, msg=None):
+        """Bouton "Nouvelle run" : comme NEW GAME (etoiles, historique, deck), quand le tracker ne
+        l'a pas vu. Evenement "info" : rien n'est envoye a LiveSplit."""
+        self.reset_run()
+        if self.deck is not None:
+            self.deck.reset()
+        self.on_event("info", msg or _("Nouvelle run a la main : etoiles, historique et deck remis a 0"))
+
     def undo_last_split(self):
         """Bouton "Annuler le dernier split" : le split est retire ici (compteurs, All
         Duelists) et dans LiveSplit (evenement "unsplit"). False s'il n'y en a pas."""
@@ -452,7 +466,7 @@ class Tracker:
         # Etoiles : celles de la sauvegarde ; un gain encore en attente (victoire juste avant
         # le chargement) ne doit pas s'y ajouter ensuite.
         self.stars_pending, self.spoils, self.stars_estimated = None, 0, 0
-        if deck is not None and self.deck is not None:
+        if deck is not None and self.deck is not None and not self.deck.locked:
             # Le jeu revient au deck de la sauvegarde : le deck lu aussi (cartes gagnees,
             # ajoutees ou retirees depuis : oubliees), compteurs du Final 6 compris.
             self.deck.restore(deck)

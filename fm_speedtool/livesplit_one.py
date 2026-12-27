@@ -217,6 +217,11 @@ class LiveSplitOneServer:
             return reply["success"]
         return None
 
+    def timer_phase(self):
+        """'NotRunning', 'Running', 'Ended', 'Paused' ou None si inconnu."""
+        st = self.state()
+        return st.get("state") if st else None
+
     def split_index(self):
         """Index du split en cours (-1 hors run) ou None si inconnu."""
         st = self.state()

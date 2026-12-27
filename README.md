@@ -206,6 +206,11 @@ ePSXe, 40/40 cards at that top speed (the tool analyses 58 to 60 frames/s on thi
 result as a slow read.
 Types and ATK come from the YGO-FM-FusionCalc database.
 
+**Lock the deck** (Final 6 panel): nothing read on screen changes the deck any more, not even loading a
+save. The counters can still be edited by hand, to compare win rates and decide where to farm;
+unlocking brings the deck read back. If you changed your deck in the game meanwhile, scroll its list
+once. A new game unlocks it.
+
 ## Final 6
 
 <img src="docs/images/final6_en.png" alt="Final 6 window" width="620">
@@ -264,7 +269,12 @@ The run's star chip total is shown at the top of the duel history and in a tile 
 window (can be hidden). Each win adds the stars shown on the RESULTS OF DUEL screen (rank D 1,
 C 2, B 3, A 4, S 5; estimated rank if it is not read). On the PASSWORD screen, the total shown by
 the game wins: purchases are taken off by themselves. A new game resets it to 0, loading a save
-goes back to the save's total; + / − to fix it by hand.
+goes back to the save's total; + / − to fix it by hand, **Reset** to put it back to 0.
+
+**New run...** (bottom of the window) resets the star chips, the duel history and the deck at once, for
+example between two races if NEW GAME was not seen. LiveSplit is not touched.
+In **race mode**, resetting the LiveSplit timer by hand does the same (except in the minute after a NEW
+GAME the tool saw). In script mode this needs this version's `FMSpeedTool.asl`.
 
 ## Language / translation
 

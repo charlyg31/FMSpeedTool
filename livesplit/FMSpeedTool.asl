@@ -31,6 +31,8 @@ startup
     vars.loadCount = 0;
     vars.undoCount = 0;
     vars.beat = 0;
+    vars.wasRunning = false;   // timer started at the last check (to see a manual reset)
+    vars.timerResets = 0;      // resets of the LiveSplit timer, read by FM Speed Tool (race mode)
     vars.savedIndex = -1;      // split index at the last in-game save (SAVE COMPLETE!)
     vars.lastError = "";
 
@@ -62,6 +64,7 @@ startup
             vars.saveCount = v2 ? view.ReadInt32(56) : 0;
             vars.loadCount = v2 ? view.ReadInt32(60) : 0;
             vars.undoCount = (view.ReadInt32(4) >= 3 && view.CanWrite) ? view.ReadInt32(64) : 0;
+            vars.timerResets = view.ReadInt32(28);
             print("[FMSpeedTool] connected to FMSpeedTool.exe");
             vars.lastError = "";
             return true;
@@ -135,6 +138,14 @@ update
                 print("[FMSpeedTool] last split undone");
             }
             vars.undoCount = undos;
+            // Timer reset in LiveSplit: FM Speed Tool in race mode starts a new run too.
+            bool running = timer.CurrentPhase != TimerPhase.NotRunning;
+            if (vars.wasRunning && !running)
+            {
+                vars.timerResets = (vars.timerResets + 1) & 0x7FFFFFFF;
+                vars.view.Write(28, (int)vars.timerResets);
+            }
+            vars.wasRunning = running;
             vars.beat = (vars.beat + 1) & 0x7FFFFFFF;
             vars.view.Write(68, (int)vars.beat);      // FM Speed Tool : script charge
         }
